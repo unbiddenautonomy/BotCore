@@ -1,0 +1,7 @@
+# Look up a named place. Served by world memory on /perceive/get_place.
+
+string name
+---
+uint8 code     # A SkillCode constant.
+string detail
+Place place

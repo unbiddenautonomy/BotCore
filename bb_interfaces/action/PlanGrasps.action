@@ -1,0 +1,11 @@
+# Rank grasps for one detected object. Served on /perceive/plan_grasps.
+
+vision_msgs/Detection3D target
+sensor_msgs/PointCloud2 cloud  # Optional. An empty cloud means none.
+---
+uint8 code     # A SkillCode constant.
+string detail
+GraspCandidate[] candidates  # Best first.
+---
+string phase     # Current phase of the skill, such as approach or lift.
+float32 progress # 0..1 within the whole skill.

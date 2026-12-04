@@ -1,0 +1,10 @@
+# Pick an object. Served on /act/pick. A learned policy is another server for this same action.
+
+string object_name                   # Name, class or detection id of the object.
+geometry_msgs/PoseStamped hint  # Where to look. An empty frame_id means no hint.
+---
+uint8 code     # A SkillCode constant.
+string detail
+---
+string phase     # Current phase of the skill, such as approach or lift.
+float32 progress # 0..1 within the whole skill.

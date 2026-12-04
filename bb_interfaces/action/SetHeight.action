@@ -1,0 +1,10 @@
+# Set the lift height. Served on /act/set_height. Returns UNSUPPORTED on a body with no lift.
+
+string preset     # floor, table or another preset from robot.yaml. Empty means use height_m.
+float32 height_m  # Height of the arm base above the floor, used when preset is empty.
+---
+uint8 code     # A SkillCode constant.
+string detail
+---
+string phase     # Current phase of the skill, such as approach or lift.
+float32 progress # 0..1 within the whole skill.

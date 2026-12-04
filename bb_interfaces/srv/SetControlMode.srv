@@ -1,0 +1,8 @@
+# Ask the supervisor to change control mode. Served on /plan/set_control_mode.
+
+uint8 control  # A Mode.CONTROL_* constant.
+string source  # Who asks: glove, phone, voice, executive.
+---
+uint8 code     # A SkillCode constant.
+string detail
+bool accepted

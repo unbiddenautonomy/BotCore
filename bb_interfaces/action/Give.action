@@ -1,0 +1,9 @@
+# Hand the held object to a person. Served on /act/give.
+
+string object_name  # Empty means whatever is held.
+---
+uint8 code     # A SkillCode constant.
+string detail
+---
+string phase     # Current phase of the skill, such as approach or lift.
+float32 progress # 0..1 within the whole skill.

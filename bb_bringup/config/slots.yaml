@@ -1,0 +1,16 @@
+# slots.yaml: the backend chosen for each model slot.
+# A new computer changes this file and the container image, and nothing else.
+# Each value will name a plugin once the component that owns the slot exists.
+
+slots:
+  obstacle_layer: range_layer        # later: voxel_cpu, nvblox
+  object_finder: tags_plane_cpu      # later: depth_box_fit, open_vocab_gpu
+  grasp_planner: narrowest_side      # later: ggcnn, graspgenx
+  fixture_finder: tags_profiles      # later: handle_detector_vlm
+  people_detector: person_cpu_lidar  # later: person_gpu_depth
+  motion_planner: moveit_ompl        # later: cumotion
+  pick_server: classical             # later: learned_act
+  language_to_goal: fixed_grammar    # later: llm_gbnf
+  wake_word: openwakeword
+  speech_recognition: vosk_grammar   # later: whisper, parakeet
+  speech_output: piper               # later: kokoro

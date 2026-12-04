@@ -1,0 +1,7 @@
+# Look up a fixture profile. Served by world memory on /perceive/get_fixture.
+
+string id
+---
+uint8 code     # A SkillCode constant.
+string detail
+Fixture fixture

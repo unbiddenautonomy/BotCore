@@ -1,0 +1,65 @@
+# robot.yaml: everything that differs between builds of the body.
+# Swapping a part means editing this file and slots.yaml (in bb_bringup), and nothing else.
+# Values marked PLACEHOLDER are taken from the hardware plan and must be measured on the built robot.
+
+body:
+  arm: so101       # so101 | none
+  lift: carriage   # carriage | none
+
+# The five capability flags. Components read them at start-up and degrade on purpose.
+capabilities:
+  effort: COARSE            # NONE | COARSE (bus-servo load) | TORQUE
+  has_lift: true            # The arm carriage. Only the arm moves.
+  has_head_depth: false
+  has_wrist_depth: false
+  has_upper_rangers: true   # The forward range-sensor grid on the mast.
+
+# ros2_control hardware plugins, used when the description is built with mock:=false.
+hardware:
+  base: bb_hardware/Rmcs2303Base
+  arm: bb_hardware/FeetechArm
+  lift: bb_hardware/CarriageLift
+
+limits:
+  base_max_speed: 0.15      # m/s. The cap for any build without a head depth camera.
+  base_max_turn: 0.6        # rad/s. PLACEHOLDER
+  motion_enable_timeout: 0.2  # s of silence on /safety/motion_enable that reads as false.
+  command_timeout: 0.2      # s without setpoints before a controller holds or zeroes.
+
+geometry:                   # metres
+  footprint_length: 0.56
+  footprint_width: 0.48
+  deck_height: 0.22
+  wheel_radius: 0.05        # 100 mm wheels
+  wheel_track: 0.40         # PLACEHOLDER
+  lidar_x: 0.23               # Lidar ahead of the wheel axis. PLACEHOLDER
+  lidar_height: 0.27
+  mast_height: 1.30
+  mast_x: 0.17              # Mast centre ahead of the wheel axis. PLACEHOLDER
+  head_camera_height: 1.25  # PLACEHOLDER
+  head_camera_pitch: 0.6    # rad, looking down at the floor ahead. PLACEHOLDER
+  arm_base_x: 0.25          # Arm base ahead of the wheel axis, just inside the deck edge.
+  arm_base_min_height: 0.25 # Arm base above the floor with the carriage at the bottom. PLACEHOLDER
+  lift_travel: 0.75
+
+# Forward range sensors on the front of the mast, as a grid. Neighbours at most 0.18 m apart.
+rangers:
+  rows: 6
+  columns: 3
+  spacing: 0.18
+  x: 0.20                   # Sensor faces ahead of the wheel axis. PLACEHOLDER
+  first_row_height: 0.36    # Just above the lidar slice.
+  fov_deg: 25.0
+  min_range: 0.03
+  max_range: 1.2
+
+# Carriage presets for SetHeight, as lift joint positions in metres above the bottom.
+height_presets:
+  floor: 0.0
+  travel: 0.0               # Where the carriage parks while the base drives.
+  table: 0.45               # PLACEHOLDER
+
+calibration:                # All PLACEHOLDER until measured.
+  table_height: 0.70
+  load_cell_scale: 1.0
+  servo_offsets: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]

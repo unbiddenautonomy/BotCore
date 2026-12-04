@@ -1,0 +1,12 @@
+# Ask the person a question. Served by the HMI hub on /hmi/ask_user.
+
+string question
+string[] choices
+float32 timeout_s  # 0 means the hub default.
+---
+uint8 code     # A SkillCode constant.
+string detail
+int32 choice  # Index into choices, or -1 for no answer.
+---
+string phase     # Current phase of the skill, such as approach or lift.
+float32 progress # 0..1 within the whole skill.
