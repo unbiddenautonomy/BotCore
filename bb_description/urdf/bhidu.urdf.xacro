@@ -1,0 +1,229 @@
+<?xml version="1.0"?>
+<!--
+  Robot description of Bhidu's first build.
+
+  Arguments:
+    robot_yaml  path to robot.yaml (geometry, capability flags, hardware plugin names)
+    arm         so101 | none
+    lift        carriage | none
+    mock        true uses mock_components/GenericSystem for every hardware plugin
+
+  The arm is a PLACEHOLDER chain with the SO-101's joint names and rough link lengths.
+  The arm thread replaces it with the public SO-101 model.
+-->
+<robot name="bhidu" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="robot_yaml" default="$(find bb_description)/config/robot.yaml"/>
+  <xacro:arg name="arm" default="so101"/>
+  <xacro:arg name="lift" default="carriage"/>
+  <xacro:arg name="mock" default="true"/>
+
+  <xacro:property name="cfg" value="${xacro.load_yaml('$(arg robot_yaml)')}"/>
+  <xacro:property name="geo" value="${cfg['geometry']}"/>
+  <xacro:property name="caps" value="${cfg['capabilities']}"/>
+  <xacro:property name="rng" value="${cfg['rangers']}"/>
+  <xacro:property name="arm" value="$(arg arm)"/>
+  <xacro:property name="lift" value="$(arg lift)"/>
+  <xacro:property name="mock" value="$(arg mock)"/>
+  <xacro:property name="mock_plugin" value="mock_components/GenericSystem"/>
+
+  <!-- Capability flags. No component checks a part number; they read these. -->
+  <bb_capabilities effort="${caps['effort']}"
+                   has_lift="${str(caps['has_lift']).lower()}"
+                   has_head_depth="${str(caps['has_head_depth']).lower()}"
+                   has_wrist_depth="${str(caps['has_wrist_depth']).lower()}"
+                   has_upper_rangers="${str(caps['has_upper_rangers']).lower()}"/>
+
+  <material name="grey"><color rgba="0.6 0.6 0.6 1"/></material>
+  <material name="dark"><color rgba="0.15 0.15 0.15 1"/></material>
+  <material name="orange"><color rgba="0.9 0.5 0.1 1"/></material>
+
+  <xacro:macro name="box_link" params="name size material:=grey">
+    <link name="${name}">
+      <visual><geometry><box size="${size}"/></geometry><material name="${material}"/></visual>
+      <collision><geometry><box size="${size}"/></geometry></collision>
+    </link>
+  </xacro:macro>
+
+  <xacro:macro name="frame" params="name parent xyz rpy:='0 0 0'">
+    <link name="${name}"/>
+    <joint name="${name}_joint" type="fixed">
+      <parent link="${parent}"/><child link="${name}"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- ===== Base ===== -->
+  <!-- base_link is on the floor, midway between the drive wheels. x forward, y left, z up. -->
+  <link name="base_link"/>
+
+  <xacro:property name="chassis_clearance" value="0.04"/>
+  <xacro:property name="chassis_h" value="${geo['deck_height'] - chassis_clearance}"/>
+  <xacro:box_link name="chassis_link"
+                  size="${geo['footprint_length']} ${geo['footprint_width']} ${chassis_h}"/>
+  <joint name="chassis_joint" type="fixed">
+    <parent link="base_link"/><child link="chassis_link"/>
+    <origin xyz="0 0 ${chassis_clearance + chassis_h / 2}"/>
+  </joint>
+
+  <xacro:macro name="wheel" params="side sign">
+    <link name="${side}_wheel_link">
+      <visual>
+        <origin rpy="${pi / 2} 0 0"/>
+        <geometry><cylinder radius="${geo['wheel_radius']}" length="0.03"/></geometry>
+        <material name="dark"/>
+      </visual>
+      <collision>
+        <origin rpy="${pi / 2} 0 0"/>
+        <geometry><cylinder radius="${geo['wheel_radius']}" length="0.03"/></geometry>
+      </collision>
+    </link>
+    <joint name="${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/><child link="${side}_wheel_link"/>
+      <origin xyz="0 ${sign * geo['wheel_track'] / 2} ${geo['wheel_radius']}"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+  </xacro:macro>
+  <xacro:wheel side="left" sign="1"/>
+  <xacro:wheel side="right" sign="-1"/>
+
+  <xacro:frame name="lidar_link" parent="base_link"
+               xyz="${geo['lidar_x']} 0 ${geo['lidar_height']}"/>
+  <xacro:frame name="tray_link" parent="base_link" xyz="-0.08 0 ${geo['deck_height']}"/>
+  <xacro:frame name="imu_link" parent="base_link" xyz="0 0 ${geo['deck_height'] / 2}"/>
+
+  <!-- ===== Mast, head camera and range-sensor grid (fixed; only the arm rides the carriage) ===== -->
+  <xacro:property name="mast_h" value="${geo['mast_height'] - geo['deck_height']}"/>
+  <xacro:box_link name="mast_link" size="0.04 0.04 ${mast_h}"/>
+  <joint name="mast_joint" type="fixed">
+    <parent link="base_link"/><child link="mast_link"/>
+    <origin xyz="${geo['mast_x']} 0 ${geo['deck_height'] + mast_h / 2}"/>
+  </joint>
+
+  <xacro:frame name="head_camera_link" parent="base_link"
+               xyz="${geo['mast_x']} 0 ${geo['head_camera_height']}"
+               rpy="0 ${geo['head_camera_pitch']} 0"/>
+
+  <!-- Rangers are named ranger_r<row>c<col>_link, row 0 lowest, column 0 leftmost. -->
+  <xacro:macro name="ranger_row" params="row col">
+    <xacro:if value="${col &lt; rng['columns']}">
+      <xacro:frame name="ranger_r${row}c${col}_link" parent="base_link"
+                   xyz="${rng['x']} ${((rng['columns'] - 1) / 2.0 - col) * rng['spacing']} ${rng['first_row_height'] + row * rng['spacing']}"/>
+      <xacro:ranger_row row="${row}" col="${col + 1}"/>
+    </xacro:if>
+  </xacro:macro>
+  <xacro:macro name="ranger_grid" params="row">
+    <xacro:if value="${row &lt; rng['rows']}">
+      <xacro:ranger_row row="${row}" col="0"/>
+      <xacro:ranger_grid row="${row + 1}"/>
+    </xacro:if>
+  </xacro:macro>
+  <xacro:if value="${caps['has_upper_rangers']}">
+    <xacro:ranger_grid row="0"/>
+  </xacro:if>
+
+  <!-- ===== Lift: the arm carriage. The joint keeps its name on every body. ===== -->
+  <xacro:box_link name="lift_carriage_link" size="0.06 0.12 0.06" material="orange"/>
+  <xacro:if value="${lift == 'carriage'}">
+    <joint name="lift_joint" type="prismatic">
+      <parent link="base_link"/><child link="lift_carriage_link"/>
+      <origin xyz="${geo['arm_base_x']} 0 ${geo['arm_base_min_height']}"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="0.0" upper="${geo['lift_travel']}" effort="50.0" velocity="0.01"/>
+    </joint>
+  </xacro:if>
+  <xacro:unless value="${lift == 'carriage'}">
+    <joint name="lift_joint" type="fixed">
+      <parent link="base_link"/><child link="lift_carriage_link"/>
+      <origin xyz="${geo['arm_base_x']} 0 ${geo['arm_base_min_height']}"/>
+    </joint>
+  </xacro:unless>
+
+  <!-- ===== Arm (PLACEHOLDER SO-101 chain) ===== -->
+  <xacro:macro name="arm_joint" params="name parent child xyz axis lower upper">
+    <joint name="${name}" type="revolute">
+      <parent link="${parent}"/><child link="${child}"/>
+      <origin xyz="${xyz}"/>
+      <axis xyz="${axis}"/>
+      <limit lower="${lower}" upper="${upper}" effort="3.0" velocity="2.0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:if value="${arm == 'so101'}">
+    <xacro:box_link name="arm_base_link" size="0.06 0.06 0.05" material="dark"/>
+    <joint name="arm_base_joint" type="fixed">
+      <parent link="lift_carriage_link"/><child link="arm_base_link"/>
+      <origin xyz="0 0 0.055"/>
+    </joint>
+    <xacro:box_link name="shoulder_link" size="0.04 0.04 0.06" material="orange"/>
+    <xacro:box_link name="upper_arm_link" size="0.03 0.03 0.116" material="orange"/>
+    <xacro:box_link name="forearm_link" size="0.03 0.03 0.135" material="orange"/>
+    <xacro:box_link name="wrist_link" size="0.03 0.03 0.06" material="orange"/>
+    <xacro:box_link name="gripper_link" size="0.03 0.05 0.08" material="dark"/>
+    <xacro:box_link name="jaw_link" size="0.01 0.02 0.07" material="dark"/>
+
+    <xacro:arm_joint name="shoulder_pan" parent="arm_base_link" child="shoulder_link"
+                     xyz="0 0 0.055" axis="0 0 1" lower="-1.92" upper="1.92"/>
+    <xacro:arm_joint name="shoulder_lift" parent="shoulder_link" child="upper_arm_link"
+                     xyz="0 0 0.088" axis="0 1 0" lower="-1.75" upper="1.75"/>
+    <xacro:arm_joint name="elbow_flex" parent="upper_arm_link" child="forearm_link"
+                     xyz="0 0 0.116" axis="0 1 0" lower="-1.69" upper="1.69"/>
+    <xacro:arm_joint name="wrist_flex" parent="forearm_link" child="wrist_link"
+                     xyz="0 0 0.135" axis="0 1 0" lower="-1.66" upper="1.66"/>
+    <xacro:arm_joint name="wrist_roll" parent="wrist_link" child="gripper_link"
+                     xyz="0 0 0.07" axis="0 0 1" lower="-2.74" upper="2.84"/>
+    <xacro:arm_joint name="gripper" parent="gripper_link" child="jaw_link"
+                     xyz="0 0.03 0.04" axis="1 0 0" lower="-0.17" upper="1.75"/>
+
+    <xacro:frame name="tcp" parent="gripper_link" xyz="0 0 0.10"/>
+    <xacro:frame name="wrist_camera_link" parent="gripper_link" xyz="0.03 0 0.02"/>
+  </xacro:if>
+
+  <!-- ===== ros2_control: one system per hardware plugin (base, arm with gripper, lift) ===== -->
+  <xacro:macro name="pos_joint" params="name">
+    <joint name="${name}">
+      <command_interface name="position"/>
+      <state_interface name="position"><param name="initial_value">0.0</param></state_interface>
+      <state_interface name="velocity"><param name="initial_value">0.0</param></state_interface>
+    </joint>
+  </xacro:macro>
+
+  <ros2_control name="bb_base" type="system">
+    <hardware>
+      <plugin>${mock_plugin if mock else cfg['hardware']['base']}</plugin>
+      <xacro:if value="${mock}"><param name="calculate_dynamics">true</param></xacro:if>
+    </hardware>
+    <joint name="left_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+    <joint name="right_wheel_joint">
+      <command_interface name="velocity"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+    </joint>
+  </ros2_control>
+
+  <xacro:if value="${lift == 'carriage'}">
+    <ros2_control name="bb_lift" type="system">
+      <hardware>
+        <plugin>${mock_plugin if mock else cfg['hardware']['lift']}</plugin>
+      </hardware>
+      <xacro:pos_joint name="lift_joint"/>
+    </ros2_control>
+  </xacro:if>
+
+  <xacro:if value="${arm == 'so101'}">
+    <ros2_control name="bb_arm" type="system">
+      <hardware>
+        <plugin>${mock_plugin if mock else cfg['hardware']['arm']}</plugin>
+      </hardware>
+      <xacro:pos_joint name="shoulder_pan"/>
+      <xacro:pos_joint name="shoulder_lift"/>
+      <xacro:pos_joint name="elbow_flex"/>
+      <xacro:pos_joint name="wrist_flex"/>
+      <xacro:pos_joint name="wrist_roll"/>
+      <xacro:pos_joint name="gripper"/>
+    </ros2_control>
+  </xacro:if>
+</robot>

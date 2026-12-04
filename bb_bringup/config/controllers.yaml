@@ -1,0 +1,50 @@
+# Controllers for every body. The launch file spawns only the ones the body in
+# robot.yaml has, and fills the wheel geometry and the speed cap from robot.yaml.
+
+controller_manager:
+  ros__parameters:
+    update_rate: 50  # Hz. About what a bus-servo arm can take.
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    diff_drive_controller:
+      type: diff_drive_controller/DiffDriveController
+    lift_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+diff_drive_controller:
+  ros__parameters:
+    left_wheel_names: [left_wheel_joint]
+    right_wheel_names: [right_wheel_joint]
+    wheel_separation: 0.0   # from robot.yaml
+    wheel_radius: 0.0       # from robot.yaml
+    base_frame_id: base_link
+    odom_frame_id: odom
+    enable_odom_tf: true
+    open_loop: false        # odometry from wheel feedback, also on the mock robot
+    publish_rate: 50.0
+    cmd_vel_timeout: 0.2    # from robot.yaml
+    linear:
+      x:
+        has_velocity_limits: true
+        max_velocity: 0.0   # from robot.yaml
+        min_velocity: 0.0   # from robot.yaml
+    angular:
+      z:
+        has_velocity_limits: true
+        max_velocity: 0.0   # from robot.yaml
+        min_velocity: 0.0   # from robot.yaml
+
+lift_controller:
+  ros__parameters:
+    joints: [lift_joint]
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]
+
+arm_controller:
+  ros__parameters:
+    joints: [shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll]
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]

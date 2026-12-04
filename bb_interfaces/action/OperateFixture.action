@@ -1,0 +1,13 @@
+# Open, close or press a taught fixture. Served on /act/operate_fixture. DRAFT until the door skill lands.
+
+string fixture_id
+uint8 MOTION_OPEN=0
+uint8 MOTION_CLOSE=1
+uint8 MOTION_PRESS=2
+uint8 motion
+---
+uint8 code     # A SkillCode constant.
+string detail
+---
+string phase     # Current phase of the skill, such as approach or lift.
+float32 progress # 0..1 within the whole skill.

@@ -1,0 +1,88 @@
+# Contracts
+
+The readable summary of how components talk. The interface files in `bb_interfaces` are the authority, and the [architecture doc](https://claude.ai/artifact/KBD4Jiy87sFhAoquB28CtH) explains the reasons.
+
+## Rules
+
+- A component knows topic, service and action names and types, and nothing else. No package imports another stage's code.
+- SI units, REP 103 axes, REP 105 frames: `map` → `odom` → `base_link`. Fixed frames: `lidar_link`, `head_camera_link`, `wrist_camera_link`, `tray_link`, `tcp`, and `ranger_r<row>c<col>_link`.
+- Each stage owns a namespace: `/sense`, `/perceive`, `/plan`, `/act`, `/safety`, `/hmi`. Standard drivers keep their usual names: `/scan`, `/imu`, `/odom`, `/joint_states`.
+- Every action and service result starts with `uint8 code` and `string detail`. `code` is a `SkillCode` constant.
+- Every skill's feedback is `string phase` and `float32 progress`.
+- Adding a field is allowed. Renaming or removing one means a new type name, such as `Pick2`.
+- A type whose only server is a stub is a draft and may still change. It freezes when its first real server lands.
+- Sensor streams use best-effort QoS.
+
+## Topics
+
+| Topic | Type | Publisher | Notes |
+|---|---|---|---|
+| `/safety/state` | `bb_interfaces/SafetyState` | safety bridge | A zeroed message reads as a stop |
+| `/safety/motion_enable` | `std_msgs/Bool` | supervisor | 20 Hz. Silence for 0.2 s reads as false |
+| `/safety/heartbeat` | `std_msgs/Empty` | supervisor | Sent only while the control loop runs on time |
+| `/plan/mode` | `bb_interfaces/Mode` | supervisor | Latched |
+| `/hmi/teleop` | `bb_interfaces/TeleopIntent` | hand input adapter | 50 Hz. Silence for 0.1 s reads as hold false |
+| `/hmi/say` | `std_msgs/String` | any | Served by the HMI hub |
+| `/sense/tray` | `bb_interfaces/TrayState` | safety bridge | |
+| `/sense/battery` | `sensor_msgs/BatteryState` | safety bridge | |
+| `/sense/rangers/r<row>c<col>` | `sensor_msgs/Range` | safety bridge | Row 0 is lowest, column 0 is leftmost |
+| `/sense/{head,wrist}_camera/color/image_raw` | `sensor_msgs/Image` | camera drivers | Plus `camera_info`; `depth` and `points` only when fitted |
+| `/perceive/people` | `vision_msgs/Detection3DArray` | people detector | No data means assume a person is near |
+| `/perceive/objects` | `vision_msgs/Detection3DArray` | world memory | Last-seen objects |
+
+## Base command chain
+
+Each topic has exactly one publisher. All are `geometry_msgs/TwistStamped`.
+
+| Topic | Publisher | Subscriber |
+|---|---|---|
+| `/act/cmd_vel/teleop` | teleop mapper | motion arbiter |
+| `/act/cmd_vel/skill` | skill servers | motion arbiter |
+| `/act/cmd_vel/nav` | Nav2 | motion arbiter |
+| `/act/cmd_vel/arbitrated` | motion arbiter | collision monitor |
+| `/act/cmd_vel/safe` | collision monitor | drive controller |
+
+## Actions and services
+
+| Name | Type | Served by | Stub answers |
+|---|---|---|---|
+| `/act/go_to_place` | `GoToPlace` | `bb_skills` | UNSUPPORTED |
+| `/act/stow` | `Stow` | `bb_skills` | UNSUPPORTED |
+| `/act/set_height` | `SetHeight` | `bb_skills` | UNSUPPORTED |
+| `/act/pick` | `Pick` | `bb_skills` | UNSUPPORTED |
+| `/act/place` | `Place` | `bb_skills` | UNSUPPORTED |
+| `/act/tray_transfer` | `TrayTransfer` | `bb_skills` | UNSUPPORTED |
+| `/act/give` | `Give` | `bb_skills` | UNSUPPORTED |
+| `/act/operate_fixture` | `OperateFixture` | `bb_skills` | UNSUPPORTED |
+| `/perceive/find_objects` | `FindObjects` | `bb_perception` | UNSUPPORTED |
+| `/perceive/plan_grasps` | `PlanGrasps` | `bb_perception` | UNSUPPORTED |
+| `/perceive/get_place` | `GetPlace` (srv) | `bb_perception` | NOT_FOUND |
+| `/perceive/get_fixture` | `GetFixture` (srv) | `bb_perception` | NOT_FOUND |
+| `/perceive/save_fixture` | `SaveFixture` (srv) | `bb_perception` | UNSUPPORTED |
+| `/safety/declare_contact` | `DeclareContact` (srv) | `bb_safety` | UNSUPPORTED |
+| `/hmi/ask_user` | `AskUser` | `bb_hmi` | UNSUPPORTED |
+| `/plan/run_task` | `RunTask` | `bhidu_executive` (Bhidu repository) | UNSUPPORTED |
+| `/plan/set_control_mode` | `SetControlMode` (srv) | `bb_safety` | Served by `mock_supervisor` |
+
+Arm motion uses the standard `FollowJointTrajectory` action on `arm_controller` and `lift_controller`. The gripper will use `control_msgs/ParallelGripperCommand`.
+
+## Time limits
+
+| From | To | Limit | Enforced by |
+|---|---|---|---|
+| Unexpected contact | Silent and still | 0.3 s | Contact monitor, supervisor |
+| Open hand | Base at rest | 0.5 s | Teleop mapper, arbiter |
+| Glove radio silent | Read as an open hand | 0.1 s | Glove receiver |
+| Hold pulses stop | Everything still, or a watchdog stop | 1 s | Safety controller |
+| Stop word | Motion halted | 0.5 s | Voice pipeline, supervisor |
+| Motion enable silent | Read as false | 0.2 s | Every consumer |
+| Setpoints stop arriving | Hold position or zero speed | 100 to 200 ms | Controllers |
+| Heartbeat lost | Watchdog stop | 500 ms | Safety controller |
+| Skill paused | Returns SAFETY_STOP | 30 s | Skill servers |
+
+## Replacing a stub
+
+1. Write the real server in its package, on the name in the table above.
+2. Add that name to `REAL_SERVERS` in `bb_bringup/launch/mock_robot.launch.py` and launch the real node there.
+3. Add a contract test in the package that sends goals and checks every result code the server claims, including the failures.
+4. Update the "Stub answers" column here.

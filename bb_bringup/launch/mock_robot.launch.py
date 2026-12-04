@@ -1,0 +1,127 @@
+"""
+Launch the mock robot: the whole stack's seams with no hardware.
+
+ros2_control runs every joint on mock_components/GenericSystem, bb_sim provides
+/scan and the range sensors from the simulated home, mock_supervisor provides
+the mode and motion enable, and stub_servers answers every action and service
+that has no real server yet. A real component replaces its stand-in here.
+"""
+import os
+import tempfile
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+import xacro
+import yaml
+
+# Real servers that have replaced their stub. Add a name from docs/contracts.md
+# here when its server lands.
+REAL_SERVERS = ['']
+
+
+def controller_params(robot, controllers_path):
+    """Write the controller parameters, filled from robot.yaml, to a temporary file."""
+    with open(controllers_path) as stream:
+        params = yaml.safe_load(stream)
+    drive = params['diff_drive_controller']['ros__parameters']
+    drive['wheel_separation'] = float(robot['geometry']['wheel_track'])
+    drive['wheel_radius'] = float(robot['geometry']['wheel_radius'])
+    drive['cmd_vel_timeout'] = float(robot['limits']['command_timeout'])
+    drive['linear']['x']['max_velocity'] = float(robot['limits']['base_max_speed'])
+    drive['linear']['x']['min_velocity'] = -float(robot['limits']['base_max_speed'])
+    drive['angular']['z']['max_velocity'] = float(robot['limits']['base_max_turn'])
+    drive['angular']['z']['min_velocity'] = -float(robot['limits']['base_max_turn'])
+    handle, path = tempfile.mkstemp(prefix='bb_controllers_', suffix='.yaml')
+    with os.fdopen(handle, 'w') as stream:
+        yaml.safe_dump(params, stream)
+    return path
+
+
+def launch_setup(context):
+    description = get_package_share_directory('bb_description')
+    bringup = get_package_share_directory('bb_bringup')
+    robot_yaml = LaunchConfiguration('robot_yaml').perform(context)
+    home = LaunchConfiguration('home').perform(context)
+    control = LaunchConfiguration('control').perform(context)
+    with open(robot_yaml) as stream:
+        robot = yaml.safe_load(stream)
+    arm, lift = robot['body']['arm'], robot['body']['lift']
+
+    urdf = xacro.process_file(
+        os.path.join(description, 'urdf', 'bhidu.urdf.xacro'),
+        mappings={'robot_yaml': robot_yaml, 'arm': arm, 'lift': lift, 'mock': 'true'},
+    ).toxml()
+    params = controller_params(robot, os.path.join(bringup, 'config', 'controllers.yaml'))
+
+    controllers = ['joint_state_broadcaster', 'diff_drive_controller']
+    if lift == 'carriage':
+        controllers.append('lift_controller')
+    if arm != 'none':
+        controllers.append('arm_controller')
+
+    return [
+        Node(
+            package='robot_state_publisher',
+            executable='robot_state_publisher',
+            parameters=[{'robot_description': urdf}],
+            output='screen',
+        ),
+        Node(
+            package='controller_manager',
+            executable='ros2_control_node',
+            parameters=[params],
+            remappings=[
+                ('~/robot_description', '/robot_description'),
+                # The collision monitor is the only publisher to the drive controller.
+                ('/diff_drive_controller/cmd_vel', '/act/cmd_vel/safe'),
+                ('/diff_drive_controller/odom', '/odom'),
+            ],
+            output='screen',
+        ),
+        Node(
+            package='controller_manager',
+            executable='spawner',
+            arguments=controllers,
+            output='screen',
+        ),
+        Node(
+            package='bb_sim',
+            executable='home_sim',
+            parameters=[{'home': home, 'robot_yaml': robot_yaml}],
+            output='screen',
+        ),
+        Node(
+            package='bb_testing',
+            executable='mock_supervisor',
+            parameters=[{'control': control}],
+            output='screen',
+        ),
+        Node(
+            package='bb_testing',
+            executable='stub_servers',
+            parameters=[{'skip': REAL_SERVERS}],
+            output='screen',
+        ),
+    ]
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument(
+            'robot_yaml',
+            default_value=os.path.join(
+                get_package_share_directory('bb_description'), 'config', 'robot.yaml'),
+            description='Flags, geometry and calibration of the body.'),
+        DeclareLaunchArgument(
+            'home',
+            default_value=os.path.join(
+                get_package_share_directory('bb_sim'), 'homes', 'sample_home.yaml'),
+            description='The simulated home.'),
+        DeclareLaunchArgument(
+            'control', default_value='manual', choices=['manual', 'auto'],
+            description='Control mode the mock supervisor starts in.'),
+        OpaqueFunction(function=launch_setup),
+    ])

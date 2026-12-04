@@ -1,0 +1,12 @@
+# Move an object between the gripper and the tray. Served on /act/tray_transfer.
+
+uint8 TO_TRAY=0
+uint8 FROM_TRAY=1
+uint8 direction
+string object_name  # Which object on the tray, for FROM_TRAY.
+---
+uint8 code     # A SkillCode constant.
+string detail
+---
+string phase     # Current phase of the skill, such as approach or lift.
+float32 progress # 0..1 within the whole skill.

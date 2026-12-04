@@ -1,0 +1,6 @@
+# Save or update a fixture profile. Served by world memory on /perceive/save_fixture.
+
+Fixture fixture
+---
+uint8 code     # A SkillCode constant.
+string detail

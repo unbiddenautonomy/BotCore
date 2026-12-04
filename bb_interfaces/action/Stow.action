@@ -1,0 +1,9 @@
+# Fold the arm inside the footprint. Served on /act/stow. The goal is empty.
+
+
+---
+uint8 code     # A SkillCode constant.
+string detail
+---
+string phase     # Current phase of the skill, such as approach or lift.
+float32 progress # 0..1 within the whole skill.

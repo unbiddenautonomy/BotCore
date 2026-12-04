@@ -1,0 +1,14 @@
+# Find objects in a camera view. Served on /perceive/find_objects.
+
+string query        # Empty means any object.
+uint8 CAMERA_HEAD=0
+uint8 CAMERA_WRIST=1
+uint8 camera
+uint32 max_results  # 0 means no limit.
+---
+uint8 code     # A SkillCode constant.
+string detail
+vision_msgs/Detection3DArray detections
+---
+string phase     # Current phase of the skill, such as approach or lift.
+float32 progress # 0..1 within the whole skill.

@@ -1,0 +1,7 @@
+# Declare the contact a skill is about to make. Served by the contact monitor on /safety/declare_contact.
+
+ContactWindow window
+---
+uint8 code     # A SkillCode constant.
+string detail
+bool accepted
