@@ -9,14 +9,15 @@ It is one ROS 2 Jazzy workspace on Ubuntu 24.04.
 | Package | Holds | State |
 |---|---|---|
 | `bb_interfaces` | Every custom message, service and action | 9 messages, 5 services, 12 actions |
-| `bb_description` | Robot description with `arm:=` and `lift:=` arguments, the capability flags, `robot.yaml` | First build, with a placeholder arm |
+| `bb_description` | Robot description with `arm:=` and `lift:=` arguments, the capability flags, `robot.yaml` | First build, with the public SO-101 arm (Apache-2.0 meshes) and the floor reach check |
 | `bb_bringup` | Launch files, `slots.yaml`, controller config, the mock robot for CI | Mock robot |
+| `bb_moveit_config` | MoveIt: OMPL, pick_ik for the five-joint arm, MoveIt Servo for jogging | Plans on the mock robot |
 | `bb_sim` | The simulated home and the light sensor simulator | Sample home, lidar and range sensors |
 | `bb_testing` | Stub servers, the mock supervisor and the contract table, for tests only | Complete |
 | `bb_hardware` | ros2_control plugins: base, arm with gripper, lift | Empty |
 | `bb_safety` | Safety bridge, contact monitor, supervisor, session recorder | Empty |
 | `bb_teleop` | Hand input adapters, teleop mapper | Empty |
-| `bb_skills` | Skill servers, motion arbiter, collision monitor config | Empty |
+| `bb_skills` | Skill servers, motion arbiter, collision monitor config | SetHeight, Stow |
 | `bb_perception` | Object finder, grasp planner, fixture finder, people detector, world memory | Empty |
 | `bb_hmi` | HMI hub, phone page, mode light, glove screen plugin | Empty |
 | `firmware/safety`, `firmware/glove` | Microcontroller firmware | Empty |

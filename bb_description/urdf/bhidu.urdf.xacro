@@ -8,8 +8,10 @@
     lift        carriage | none
     mock        true uses mock_components/GenericSystem for every hardware plugin
 
-  The arm is a PLACEHOLDER chain with the SO-101's joint names and rough link lengths.
-  The arm thread replaces it with the public SO-101 model.
+  The arm is the public SO-101 model (urdf/so101.urdf.xacro, Apache-2.0), mounted
+  with its base plate on the lift carriage. arm_base_link is the bottom of the
+  SO-101 base plate; geometry.arm_base_min_height is its height above the floor
+  with the carriage at the bottom.
 -->
 <robot name="bhidu" xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:arg name="robot_yaml" default="$(find bb_description)/config/robot.yaml"/>
@@ -25,6 +27,7 @@
   <xacro:property name="lift" value="$(arg lift)"/>
   <xacro:property name="mock" value="$(arg mock)"/>
   <xacro:property name="mock_plugin" value="mock_components/GenericSystem"/>
+  <xacro:include filename="$(find bb_description)/urdf/so101.urdf.xacro"/>
 
   <!-- Capability flags. No component checks a part number; they read these. -->
   <bb_capabilities effort="${caps['effort']}"
@@ -122,13 +125,27 @@
   </xacro:if>
 
   <!-- ===== Lift: the arm carriage. The joint keeps its name on every body. ===== -->
-  <xacro:box_link name="lift_carriage_link" size="0.06 0.12 0.06" material="orange"/>
+  <!-- lift_carriage_link is where the arm's base plate sits. The carriage block
+       itself rides the mast behind it. -->
+  <link name="lift_carriage_link">
+    <visual>
+      <origin xyz="${geo['mast_x'] + 0.04 - geo['arm_base_x']} 0 0.03"/>
+      <geometry><box size="0.04 0.12 0.08"/></geometry>
+      <material name="orange"/>
+    </visual>
+    <collision>
+      <origin xyz="${geo['mast_x'] + 0.04 - geo['arm_base_x']} 0 0.03"/>
+      <geometry><box size="0.04 0.12 0.08"/></geometry>
+    </collision>
+  </link>
   <xacro:if value="${lift == 'carriage'}">
     <joint name="lift_joint" type="prismatic">
       <parent link="base_link"/><child link="lift_carriage_link"/>
       <origin xyz="${geo['arm_base_x']} 0 ${geo['arm_base_min_height']}"/>
       <axis xyz="0 0 1"/>
-      <limit lower="0.0" upper="${geo['lift_travel']}" effort="50.0" velocity="0.01"/>
+      <limit lower="0.0" upper="${geo['lift_travel']}"
+             effort="${cfg['limits']['lift_max_force']}"
+             velocity="${cfg['limits']['lift_max_speed']}"/>
     </joint>
   </xacro:if>
   <xacro:unless value="${lift == 'carriage'}">
@@ -138,44 +155,18 @@
     </joint>
   </xacro:unless>
 
-  <!-- ===== Arm (PLACEHOLDER SO-101 chain) ===== -->
-  <xacro:macro name="arm_joint" params="name parent child xyz axis lower upper">
-    <joint name="${name}" type="revolute">
-      <parent link="${parent}"/><child link="${child}"/>
-      <origin xyz="${xyz}"/>
-      <axis xyz="${axis}"/>
-      <limit lower="${lower}" upper="${upper}" effort="3.0" velocity="2.0"/>
-    </joint>
-  </xacro:macro>
-
+  <!-- ===== Arm: the SO-101 (five joints and a gripper) ===== -->
   <xacro:if value="${arm == 'so101'}">
-    <xacro:box_link name="arm_base_link" size="0.06 0.06 0.05" material="dark"/>
+    <xacro:so101_arm/>
     <joint name="arm_base_joint" type="fixed">
       <parent link="lift_carriage_link"/><child link="arm_base_link"/>
-      <origin xyz="0 0 0.055"/>
+      <origin xyz="0 0 0"/>
     </joint>
-    <xacro:box_link name="shoulder_link" size="0.04 0.04 0.06" material="orange"/>
-    <xacro:box_link name="upper_arm_link" size="0.03 0.03 0.116" material="orange"/>
-    <xacro:box_link name="forearm_link" size="0.03 0.03 0.135" material="orange"/>
-    <xacro:box_link name="wrist_link" size="0.03 0.03 0.06" material="orange"/>
-    <xacro:box_link name="gripper_link" size="0.03 0.05 0.08" material="dark"/>
-    <xacro:box_link name="jaw_link" size="0.01 0.02 0.07" material="dark"/>
-
-    <xacro:arm_joint name="shoulder_pan" parent="arm_base_link" child="shoulder_link"
-                     xyz="0 0 0.055" axis="0 0 1" lower="-1.92" upper="1.92"/>
-    <xacro:arm_joint name="shoulder_lift" parent="shoulder_link" child="upper_arm_link"
-                     xyz="0 0 0.088" axis="0 1 0" lower="-1.75" upper="1.75"/>
-    <xacro:arm_joint name="elbow_flex" parent="upper_arm_link" child="forearm_link"
-                     xyz="0 0 0.116" axis="0 1 0" lower="-1.69" upper="1.69"/>
-    <xacro:arm_joint name="wrist_flex" parent="forearm_link" child="wrist_link"
-                     xyz="0 0 0.135" axis="0 1 0" lower="-1.66" upper="1.66"/>
-    <xacro:arm_joint name="wrist_roll" parent="wrist_link" child="gripper_link"
-                     xyz="0 0 0.07" axis="0 0 1" lower="-2.74" upper="2.84"/>
-    <xacro:arm_joint name="gripper" parent="gripper_link" child="jaw_link"
-                     xyz="0 0.03 0.04" axis="1 0 0" lower="-0.17" upper="1.75"/>
-
-    <xacro:frame name="tcp" parent="gripper_link" xyz="0 0 0.10"/>
-    <xacro:frame name="wrist_camera_link" parent="gripper_link" xyz="0.03 0 0.02"/>
+    <!-- The wrist camera mount from the upstream camera variant, as frames only. -->
+    <xacro:frame name="wrist_camera_mount_link" parent="gripper_link"
+                 xyz="-0.0150 0.0240 -0.0315" rpy="-1.5708 -0.0008 -1.5708"/>
+    <xacro:frame name="wrist_camera_link" parent="wrist_camera_mount_link"
+                 xyz="-0.04941 -0.03813 0.0175" rpy="0 -1.5708 -2.0076"/>
   </xacro:if>
 
   <!-- ===== ros2_control: one system per hardware plugin (base, arm with gripper, lift) ===== -->
