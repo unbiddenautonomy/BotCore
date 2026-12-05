@@ -106,7 +106,10 @@ local_costmap:
         clear_threshold: 0.2
         mark_threshold: 0.8
         phi: 1.2
-        inflate_cone: 1.0
+        # Below 1, only cells in the sensor's cone are updated. At 1, Nav2 updates every cell
+        # in the cone's bounding box, so an oblique reading smears an obstacle across a
+        # corridor: the bedroom suite's 1.4 m gap beside the bed closed up that way.
+        inflate_cone: 0.1
         no_readings_timeout: 0.0
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
@@ -153,7 +156,10 @@ global_costmap:
         clear_threshold: 0.2
         mark_threshold: 0.8
         phi: 1.2
-        inflate_cone: 1.0
+        # Below 1, only cells in the sensor's cone are updated. At 1, Nav2 updates every cell
+        # in the cone's bounding box, so an oblique reading smears an obstacle across a
+        # corridor: the bedroom suite's 1.4 m gap beside the bed closed up that way.
+        inflate_cone: 0.1
         no_readings_timeout: 0.0
       keepout_filter:
         plugin: "nav2_costmap_2d::KeepoutFilter"
