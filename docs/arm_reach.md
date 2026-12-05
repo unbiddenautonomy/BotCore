@@ -15,7 +15,7 @@ It uses the public SO-101 model in `bb_description` (collision hulls that enclos
 - **Ahead of the base: yes, if the arm base plate sits 1 cm above the deck (0.23 m).** At 0.25 m the shoulder runs out of range about 2.5 cm above the floor. Dropping the plate below deck level, as the plan suggests if needed, gains almost nothing more, because the gripper jaw then meets the floor first.
 - **Beside the base: no, at any height checked.** The arm is at the front, so a point beside the base is 0.25 m or more from the shoulder, and the deck is in the way. Floor picks must be ahead of the base: the robot drives until the object is 5 to 15 cm ahead of the deck edge, not beside it.
 - **Mounting.** The arm base plate sticks out 6.5 cm ahead of the SO-101's base origin and 3.1 cm behind it. For the stowed arm to stay inside the footprint, the origin sits at `arm_base_x: 0.21` (plate front 5 mm inside the deck edge), and the mast moves back to `mast_x: 0.15` so the plate clears it. Both are placeholders until the build.
-- **Stow pose.** Folded over the deck to the right, clear of the mast: `[1.90, 0.87, 0.96, 1.48, 0.0]`. Every arm part stays inside the footprint at every carriage height.
+- **Stow pose.** Folded over the deck to the right, clear of the mast, with the wrist rolled so the wrist camera faces in: `[1.90, 0.87, 0.96, 1.48, 2.70]`. Every arm part stays inside the footprint at every carriage height.
 
 ## Limits of the check
 

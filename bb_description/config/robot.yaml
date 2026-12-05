@@ -60,8 +60,9 @@ rangers:
 # Zero is the middle of each joint's range (the SO-101 "new calibration").
 arm_poses:
   # Folded over the deck to the right, clear of the mast: every arm part stays inside the
-  # footprint at any carriage height. test/test_reach.py checks it.
-  stow: [1.90, 0.87, 0.96, 1.48, 0.0]
+  # footprint at any carriage height, wrist rolled so the wrist camera faces in.
+  # test/test_reach.py checks it.
+  stow: [1.90, 0.87, 0.96, 1.48, 2.70]
 
 # Carriage presets for SetHeight, as lift joint positions in metres above the bottom.
 height_presets:

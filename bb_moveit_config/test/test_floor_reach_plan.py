@@ -12,6 +12,7 @@ import unittest
 
 from ament_index_python.packages import get_package_share_directory
 from builtin_interfaces.msg import Duration
+from control_msgs.action import FollowJointTrajectory
 from geometry_msgs.msg import PoseStamped
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
@@ -80,6 +81,19 @@ class TestFloorReachPlan(unittest.TestCase):
         self.assertTrue(future.done(), f'{client.srv_name} did not answer')
         return future.result()
 
+    def wait_for_robot(self):
+        """Wait until the arm controller is up and the arm's joint states arrive."""
+        controller = ActionClient(
+            self.node, FollowJointTrajectory, '/arm_controller/follow_joint_trajectory')
+        self.assertTrue(controller.wait_for_server(timeout_sec=START_TIMEOUT),
+                        'arm_controller did not start')
+        controller.destroy()
+        end = time.monotonic() + START_TIMEOUT
+        while time.monotonic() < end and not all(j in self.joints for j in ARM_JOINTS):
+            rclpy.spin_once(self.node, timeout_sec=0.05)
+        self.assertTrue(all(j in self.joints for j in ARM_JOINTS), 'no arm joint states')
+        time.sleep(2.0)  # let move_group's state monitor catch up with the controllers
+
     def plan_and_run(self, goal):
         """Plan the arm to {joint: value} from where it is, run it, and check it got there."""
         request = GetMotionPlan.Request()
@@ -118,6 +132,7 @@ class TestFloorReachPlan(unittest.TestCase):
         self.fail(f'arm did not reach {goal}: {self.joints}')
 
     def test_reach_floor_beside_the_base_then_stow(self):
+        self.wait_for_robot()
         geo = self.robot['geometry']
         target = PoseStamped()
         target.header.frame_id = 'base_link'

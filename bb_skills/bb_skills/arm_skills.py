@@ -176,8 +176,11 @@ class ArmSkills(Node):
             goal_handle.canceled()
         else:
             goal_handle.abort()
-        level = self.get_logger().info if code == SkillCode.SUCCESS else self.get_logger().warn
-        level(f'{detail} (code {code})')
+        # rclpy ties a severity to each logging call site, so each level gets its own call.
+        if code == SkillCode.SUCCESS:
+            self.get_logger().info(detail)
+        else:
+            self.get_logger().warning(f'{detail} (code {code})')
         return result
 
     def _run(self, goal_handle, action, phases, success_detail):

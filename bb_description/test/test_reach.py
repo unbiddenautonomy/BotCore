@@ -40,6 +40,11 @@ def test_stow_keeps_every_arm_part_inside_the_footprint(check, lift):
     lower = [check.model.limits(j)[0] for j in reach.ARM_JOINTS]
     upper = [check.model.limits(j)[1] for j in reach.ARM_JOINTS]
     assert np.all(np.array(stow) >= lower) and np.all(np.array(stow) <= upper)
+    poses = check.model.link_poses({**dict(zip(reach.ARM_JOINTS, stow)), 'lift_joint': lift})
+    geo = ROBOT['geometry']
+    for frame in ('tcp', 'wrist_camera_link', 'wrist_camera_mount_link'):
+        x, y, _ = poses[frame][:3, 3]
+        assert abs(x) < geo['footprint_length'] / 2 and abs(y) < geo['footprint_width'] / 2
 
 
 def test_stow_is_clear_of_the_deck_and_the_mast(check):
