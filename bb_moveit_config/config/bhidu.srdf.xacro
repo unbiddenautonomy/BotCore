@@ -1,0 +1,89 @@
+<?xml version="1.0"?>
+<!--
+  Semantic description of Bhidu for MoveIt. Built with the same arguments as
+  bb_description's bhidu.urdf.xacro, and the named arm poses come from robot.yaml.
+-->
+<robot name="bhidu" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="robot_yaml" default="$(find bb_description)/config/robot.yaml"/>
+  <xacro:arg name="arm" default="so101"/>
+  <xacro:arg name="lift" default="carriage"/>
+  <xacro:property name="cfg" value="${xacro.load_yaml('$(arg robot_yaml)')}"/>
+  <xacro:property name="arm" value="$(arg arm)"/>
+  <xacro:property name="lift" value="$(arg lift)"/>
+
+  <xacro:macro name="never" params="a b reason:=Never">
+    <disable_collisions link1="${a}" link2="${b}" reason="${reason}"/>
+  </xacro:macro>
+
+  <!-- The body below the arm never moves against itself. -->
+  <xacro:never a="chassis_link" b="left_wheel_link" reason="Adjacent"/>
+  <xacro:never a="chassis_link" b="right_wheel_link" reason="Adjacent"/>
+  <xacro:never a="chassis_link" b="mast_link" reason="Adjacent"/>
+  <xacro:never a="left_wheel_link" b="right_wheel_link"/>
+  <xacro:never a="left_wheel_link" b="mast_link"/>
+  <xacro:never a="right_wheel_link" b="mast_link"/>
+  <xacro:never a="chassis_link" b="lift_carriage_link"/>
+  <xacro:never a="mast_link" b="lift_carriage_link" reason="Adjacent"/>
+  <xacro:never a="left_wheel_link" b="lift_carriage_link"/>
+  <xacro:never a="right_wheel_link" b="lift_carriage_link"/>
+
+  <xacro:if value="${lift == 'carriage'}">
+    <group name="lift">
+      <joint name="lift_joint"/>
+    </group>
+    <group_state name="travel" group="lift">
+      <joint name="lift_joint" value="${cfg['height_presets']['travel']}"/>
+    </group_state>
+  </xacro:if>
+
+  <xacro:if value="${arm == 'so101'}">
+    <!-- Five joints from the base plate to the tool point. -->
+    <group name="arm">
+      <chain base_link="arm_base_link" tip_link="tcp"/>
+    </group>
+    <group name="gripper">
+      <joint name="gripper"/>
+    </group>
+    <end_effector name="hand" parent_link="tcp" group="gripper" parent_group="arm"/>
+
+    <xacro:property name="stow" value="${cfg['arm_poses']['stow']}"/>
+    <group_state name="stow" group="arm">
+      <joint name="shoulder_pan" value="${stow[0]}"/>
+      <joint name="shoulder_lift" value="${stow[1]}"/>
+      <joint name="elbow_flex" value="${stow[2]}"/>
+      <joint name="wrist_flex" value="${stow[3]}"/>
+      <joint name="wrist_roll" value="${stow[4]}"/>
+    </group_state>
+    <group_state name="ready" group="arm">
+      <joint name="shoulder_pan" value="0"/>
+      <joint name="shoulder_lift" value="0"/>
+      <joint name="elbow_flex" value="0"/>
+      <joint name="wrist_flex" value="0"/>
+      <joint name="wrist_roll" value="0"/>
+    </group_state>
+    <group_state name="open" group="gripper">
+      <joint name="gripper" value="1.0"/>
+    </group_state>
+    <group_state name="closed" group="gripper">
+      <joint name="gripper" value="0.0"/>
+    </group_state>
+
+    <!-- The base plate is bolted to the carriage, which rides the mast. -->
+    <xacro:never a="arm_base_link" b="lift_carriage_link" reason="Adjacent"/>
+    <xacro:never a="arm_base_link" b="mast_link"/>
+    <xacro:never a="arm_base_link" b="chassis_link"/>
+    <xacro:never a="shoulder_link" b="lift_carriage_link"/>
+    <!-- Neighbours and next-but-one links along the arm: their hulls overlap by design. -->
+    <xacro:never a="arm_base_link" b="shoulder_link" reason="Adjacent"/>
+    <xacro:never a="arm_base_link" b="upper_arm_link"/>
+    <xacro:never a="shoulder_link" b="upper_arm_link" reason="Adjacent"/>
+    <xacro:never a="shoulder_link" b="lower_arm_link"/>
+    <xacro:never a="upper_arm_link" b="lower_arm_link" reason="Adjacent"/>
+    <xacro:never a="upper_arm_link" b="wrist_link"/>
+    <xacro:never a="lower_arm_link" b="wrist_link" reason="Adjacent"/>
+    <xacro:never a="lower_arm_link" b="gripper_link"/>
+    <xacro:never a="wrist_link" b="gripper_link" reason="Adjacent"/>
+    <xacro:never a="wrist_link" b="moving_jaw_so101_v1_link"/>
+    <xacro:never a="gripper_link" b="moving_jaw_so101_v1_link" reason="Adjacent"/>
+  </xacro:if>
+</robot>

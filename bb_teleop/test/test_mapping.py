@@ -21,6 +21,12 @@ def test_full_stick_is_full_speed():
     assert m.command(0.0) == pytest.approx((0.15, 0.0))
 
 
+def test_reversing_is_slow():
+    m = mapper()
+    m.on_intent(GESTURE_DRIVE, (-1.0, 0.0, 0.0), True, 0.0)
+    assert m.command(0.0) == pytest.approx((-0.05, 0.0))
+
+
 def test_open_hand_sends_a_zero_tail_then_goes_quiet():
     m = mapper()
     m.on_intent(GESTURE_DRIVE, (1.0, 0.0, 0.0), True, 0.0)

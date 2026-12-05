@@ -51,7 +51,13 @@ class HomeSim(Node):
         geometry = robot['geometry']
         self._lidar_x = geometry['lidar_x']
         self._lidar_segments = self._home.segments_at(geometry['lidar_height'])
-        self._scan_angles = -math.pi + np.arange(points) * (2.0 * math.pi / points)
+        # A lidar whose view is partly blocked keeps the same angular step over a narrower arc.
+        fov = math.radians(float(geometry.get('lidar_fov_deg', 360.0)))
+        step = 2.0 * math.pi / points
+        count = points if fov >= 2.0 * math.pi - 1e-6 else int(round(fov / step)) + 1
+        self._scan_angles = -fov / 2.0 + np.arange(count) * step
+        if count == points:
+            self._scan_angles = -math.pi + np.arange(points) * step
         self._odom_pose = (0.0, 0.0, 0.0)
         self._origin = self._home.start_pose  # Pose of the odom frame in the map.
         self._prisms = self._home.prisms()
@@ -122,7 +128,7 @@ class HomeSim(Node):
         scan.header.frame_id = 'lidar_link'
         scan.angle_min = float(self._scan_angles[0])
         scan.angle_max = float(self._scan_angles[-1])
-        scan.angle_increment = 2.0 * math.pi / len(self._scan_angles)
+        scan.angle_increment = float(self._scan_angles[1] - self._scan_angles[0])
         scan.range_min = LIDAR_MIN_RANGE
         scan.range_max = LIDAR_MAX_RANGE
         ranges = raycast.cast(

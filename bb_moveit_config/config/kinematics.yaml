@@ -1,0 +1,14 @@
+# pick_ik for the five-joint arm. The arm cannot reach every orientation, so the
+# solver weighs position over orientation and searches globally for far goals.
+arm:
+  kinematics_solver: pick_ik/PickIkPlugin
+  kinematics_solver_timeout: 0.1
+  kinematics_solver_attempts: 3
+  mode: global
+  position_scale: 1.0
+  rotation_scale: 0.5
+  position_threshold: 0.002     # m
+  orientation_threshold: 0.05   # rad
+  cost_threshold: 0.001
+  minimal_displacement_weight: 0.0
+  gd_step_size: 0.0001

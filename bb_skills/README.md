@@ -2,7 +2,11 @@
 
 Skill action servers, the motion arbiter, and the collision monitor configuration.
 
-`bb_testing/stub_servers` answers UNSUPPORTED for every skill not yet written.
+`bb_testing/stub_servers` answers UNSUPPORTED for every skill that has no real server yet.
+
+**Written so far:** `arm_skills` serves `/act/set_height` and `/act/stow` (see the module docstring). Their contract tests run on the whole mock robot, in `bb_bringup/test/test_arm_skills.py` and `test_arm_skills_no_lift.py`.
+
+Python nodes go in `bb_skills/<module>.py`, with a two-line launcher in `scripts/` listed in `CMakeLists.txt`.
 
 | Skill | Name | Arrives with |
 |---|---|---|

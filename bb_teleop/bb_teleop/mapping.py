@@ -22,6 +22,7 @@ def deadband(value, band):
 class MapperConfig:
     max_speed: float = 0.15        # m/s at full stick.
     max_turn: float = 0.6          # rad/s at full stick.
+    max_reverse: float = 0.05      # m/s at full stick back: nothing sees behind the base.
     teleop_timeout: float = 0.1    # Silence reads as an open hand.
     deadband: float = 0.05
     zero_tail: float = 0.3         # s of zero commands after the hand opens.
@@ -69,7 +70,9 @@ class TeleopMapper:
             axes = self._intent[1]
             forward = clamp(deadband(axes[0], self.config.deadband))
             turn = clamp(deadband(axes[2], self.config.deadband))
-            return forward * self.config.max_speed, turn * self.config.max_turn
+            cap = self.config.max_speed if forward >= 0.0 else self.config.max_reverse
+            speed = forward * cap
+            return speed, turn * self.config.max_turn
         if self._active_until is not None and now <= self._active_until:
             return 0.0, 0.0
         self._active_until = None

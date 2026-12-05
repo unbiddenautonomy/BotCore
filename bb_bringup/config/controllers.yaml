@@ -13,6 +13,8 @@ controller_manager:
       type: joint_trajectory_controller/JointTrajectoryController
     arm_controller:
       type: joint_trajectory_controller/JointTrajectoryController
+    gripper_controller:
+      type: parallel_gripper_action_controller/GripperActionController
 
 diff_drive_controller:
   ros__parameters:
@@ -37,14 +39,32 @@ diff_drive_controller:
         max_velocity: 0.0   # from robot.yaml
         min_velocity: 0.0   # from robot.yaml
 
+# Cancelling a trajectory goal makes these controllers hold where they are: that is
+# the soft hold. Skills and the supervisor never switch controllers.
 lift_controller:
   ros__parameters:
     joints: [lift_joint]
     command_interfaces: [position]
     state_interfaces: [position, velocity]
+    constraints:
+      goal_time: 1.0
+      lift_joint: {goal: 0.005}
 
 arm_controller:
   ros__parameters:
     joints: [shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll]
     command_interfaces: [position]
     state_interfaces: [position, velocity]
+    allow_nonzero_velocity_at_trajectory_end: true  # MoveIt Servo streams short trajectories
+    constraints:
+      goal_time: 1.0
+
+# The gripper speaks control_msgs/ParallelGripperCommand on /gripper_controller/gripper_cmd.
+gripper_controller:
+  ros__parameters:
+    joint: gripper
+    state_interfaces: [position, velocity]
+    goal_tolerance: 0.02
+    allow_stalling: true   # A closed hand on an object stalls; that is a grasp, not a fault.
+    stall_timeout: 0.5
+    max_effort: 1.0        # PLACEHOLDER until the Feetech plugin reads load

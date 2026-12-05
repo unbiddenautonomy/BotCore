@@ -23,8 +23,12 @@ hardware:
 limits:
   base_max_speed: 0.15      # m/s. The cap for any build without a head depth camera.
   base_max_turn: 0.6        # rad/s. PLACEHOLDER
+  base_max_reverse: 0.05    # m/s when a person drives backwards: nothing sees behind the base.
   motion_enable_timeout: 0.2  # s of silence on /safety/motion_enable that reads as false.
   command_timeout: 0.2      # s without setpoints before a controller holds or zeroes.
+  lift_max_speed: 0.01      # m/s. 2 mm lead screw, about 1.5 minutes end to end. PLACEHOLDER
+  lift_max_force: 50.0      # N. The carriage's current limit stops it below this.
+  arm_max_joint_speed: 0.5  # rad/s for skill moves of the arm. PLACEHOLDER
 
 geometry:                   # metres
   footprint_length: 0.56
@@ -32,14 +36,15 @@ geometry:                   # metres
   deck_height: 0.22
   wheel_radius: 0.05        # 100 mm wheels
   wheel_track: 0.40         # PLACEHOLDER
-  lidar_x: 0.23               # Lidar ahead of the wheel axis. PLACEHOLDER
-  lidar_height: 0.27
+  lidar_x: 0.24             # In a slot under the front of the deck, below the arm. PLACEHOLDER
+  lidar_height: 0.15        # PLACEHOLDER
+  lidar_fov_deg: 240.0      # Clear view forward and to the sides; the chassis blocks the back. PLACEHOLDER
   mast_height: 1.30
-  mast_x: 0.17              # Mast centre ahead of the wheel axis. PLACEHOLDER
+  mast_x: 0.15              # Mast centre ahead of the wheel axis; the arm base plate sits just in front of it. PLACEHOLDER
   head_camera_height: 1.25  # PLACEHOLDER
   head_camera_pitch: 0.6    # rad, looking down at the floor ahead. PLACEHOLDER
-  arm_base_x: 0.25          # Arm base ahead of the wheel axis, just inside the deck edge.
-  arm_base_min_height: 0.25 # Arm base above the floor with the carriage at the bottom. PLACEHOLDER
+  arm_base_x: 0.21          # Arm base ahead of the wheel axis. Its base plate then ends 5 mm inside the deck edge.
+  arm_base_min_height: 0.23 # Bottom of the arm base plate above the floor, carriage at the bottom. 1 cm above the deck; scripts/reach.py shows why. PLACEHOLDER
   lift_travel: 0.75
 
 # Forward range sensors on the front of the mast, as a grid. Neighbours at most 0.18 m apart.
@@ -48,10 +53,18 @@ rangers:
   columns: 3
   spacing: 0.18
   x: 0.20                   # Sensor faces ahead of the wheel axis. PLACEHOLDER
-  first_row_height: 0.36    # Just above the lidar slice.
+  first_row_height: 0.33    # No more than one spacing above the lidar slice. PLACEHOLDER
   fov_deg: 25.0
   min_range: 0.03
   max_range: 1.2
+
+# Named arm poses, as [shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll] in rad.
+# Zero is the middle of each joint's range (the SO-101 "new calibration").
+arm_poses:
+  # Raised and folded over the deck to the left, clear of the mast, the deck and the arm's
+  # own base: every arm part and the wrist camera stay inside the footprint at any carriage
+  # height. test/test_reach.py checks the footprint and MoveIt's test checks collisions.
+  stow: [-1.885, 0.087, 0.175, 1.222, 0.0]
 
 # Carriage presets for SetHeight, as lift joint positions in metres above the bottom.
 height_presets:

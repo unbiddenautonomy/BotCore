@@ -26,7 +26,7 @@ import yaml
 
 # Real servers that have replaced their stub. Add a name from docs/contracts.md
 # here when its server lands.
-REAL_SERVERS = ['/act/go_to_place', '/perceive/get_place']
+REAL_SERVERS = ['/act/stow', '/act/set_height', '/act/go_to_place', '/perceive/get_place']
 
 
 def controller_params(robot, controllers_path):
@@ -69,7 +69,7 @@ def launch_setup(context):
     if lift == 'carriage':
         controllers.append('lift_controller')
     if arm != 'none':
-        controllers.append('arm_controller')
+        controllers += ['arm_controller', 'gripper_controller']
 
     actions = [
         Node(
@@ -119,11 +119,18 @@ def launch_setup(context):
             output='screen',
         ),
         Node(
+            package='bb_skills',
+            executable='arm_skills',
+            parameters=[{'robot_yaml': robot_yaml}],
+            output='screen',
+        ),
+        Node(
             package='bb_teleop',
             executable='teleop_mapper',
             parameters=[{
                 'max_speed': float(robot['limits']['base_max_speed']),
                 'max_turn': float(robot['limits']['base_max_turn']),
+                'max_reverse': float(robot['limits']['base_max_reverse']),
             }],
             output='screen',
         ),
