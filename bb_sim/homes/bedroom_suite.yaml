@@ -94,6 +94,23 @@ keepout:
   - name: glass_shower
     polygon: [[2.53, 2.38], [3.66, 2.38], [3.66, 3.86], [2.53, 3.86]]
 
+# Areas for scoring the SLAM map: each must show enough of the walls the lidar could see.
+areas:
+  bedroom: [[0.45, 3.80], [4.85, 3.80], [4.85, 11.30], [0.45, 11.30]]
+  alcove: [[3.65, 3.30], [7.45, 3.30], [7.45, 5.55], [3.65, 5.55]]
+  dressing: [[3.75, 0.45], [7.30, 0.45], [7.30, 3.30], [3.75, 3.30]]
+  bathroom: [[0.45, 0.45], [3.75, 0.45], [3.75, 3.95], [0.45, 3.95]]
+
+# Pass marks for room_tour (bb_sim/bb_sim/room_tour.py).
+tour_checks:
+  min_precision: 0.85        # share of SLAM wall cells within 10 cm of a true wall
+  max_pose_error: 0.15       # m, SLAM's pose against the true pose, anywhere on the path
+  max_miss: 0.25             # m, where GoToPlace ends against the place, in truth
+  min_area_coverage:         # share of the walls seen from the path that SLAM drew
+    bedroom: 0.8
+    alcove: 0.8
+    dressing: 0.6
+
 places:                          # name: [x, y, yaw]
   start: [3.0, 5.6, 1.5708]
   bed_side: [2.0, 10.42, -1.5708]

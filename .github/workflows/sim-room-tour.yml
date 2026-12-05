@@ -1,8 +1,10 @@
 name: Simulated room tour
 
-# Drives the mock robot round a simulated home's tour with slam_toolbox mapping, then scores
-# the SLAM map against the home and uploads it (overlay.png shows both). Runs only when the
-# homes, the tour or the SLAM settings change, or by hand for any home with a tour.
+# Maps a simulated home with slam_toolbox on two laps of its tour, with wheel odometry that
+# drifts and a noisy lidar, and scores the map and the pose. Then localises in the saved map
+# with clutter on the floor while GoToPlace visits places. Uploads both results. Runs only
+# when the homes, the tour or the SLAM settings change, or by hand for any home with a tour
+# and a <home>_clutter.yaml.
 on:
   pull_request:
     paths:
@@ -12,6 +14,7 @@ on:
       - 'bb_sim/bb_sim/map_compare.py'
       - 'bb_sim/bb_sim/home_sim.py'
       - 'bb_bringup/config/slam_toolbox.yaml'
+      - 'bb_bringup/launch/localization.launch.py'
       - '.github/workflows/sim-room-tour.yml'
   workflow_dispatch:
     inputs:
@@ -30,7 +33,7 @@ jobs:
   tour:
     runs-on: ubuntu-24.04
     container: ros:jazzy-ros-base
-    timeout-minutes: 40
+    timeout-minutes: 75
     defaults:
       run:
         shell: bash
@@ -54,25 +57,45 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           colcon build --packages-up-to bb_bringup bb_sim --event-handlers console_cohesion+
 
-      - name: Drive the tour and map the home
+      - name: Map the room on two laps, with wheel drift and lidar noise
         run: |
           source /opt/ros/jazzy/setup.bash
           source install/setup.bash
-          home="$(ros2 pkg prefix bb_sim)/share/bb_sim/homes/$HOME_FILE"
+          share="$(ros2 pkg prefix bb_sim)/share/bb_sim/homes"
           # In its own process group, so that everything it started stops with it.
-          setsid ros2 launch bb_bringup mock_robot.launch.py home:="$home" slam:=true \
-            control:=auto lidar_noise:=0.01 > launch.log 2>&1 &
+          setsid ros2 launch bb_bringup mock_robot.launch.py home:="$share/$HOME_FILE" \
+            slam:=true control:=auto odom_error:=true lidar_noise:=0.01 > map_launch.log 2>&1 &
           launch=$!
           status=0
-          timeout 1200 ros2 run bb_sim room_tour "$home" tour || status=$?
+          timeout 1500 ros2 run bb_sim room_tour map "$share/$HOME_FILE" tour/map 2 || status=$?
           kill -INT -- -$launch 2>/dev/null || true
           sleep 10
           kill -KILL -- -$launch 2>/dev/null || true
-          # The overlay as base64 between markers, to view it from the log alone.
-          if [ -f tour/overlay.png ]; then
-            echo "OVERLAY_PNG_BASE64_BEGIN"; base64 -w0 tour/overlay.png; echo
-            echo "OVERLAY_PNG_BASE64_END"
-          fi
+          # The images as base64 between markers, to view them from the log alone.
+          echo "OVERLAY_PNG_BASE64_BEGIN"; base64 -w0 tour/map/overlay.png || true; echo
+          echo "OVERLAY_PNG_BASE64_END"
+          exit $status
+
+      - name: Localise in the saved map with clutter on the floor
+        if: ${{ !cancelled() && hashFiles('tour/map/room.posegraph') != '' }}
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          share="$(ros2 pkg prefix bb_sim)/share/bb_sim/homes"
+          clutter="$share/${HOME_FILE%.yaml}_clutter.yaml"
+          map="$PWD/tour/map"
+          setsid ros2 launch bb_bringup mock_robot.launch.py home:="$clutter" nav:=true \
+            control:=auto odom_error:=true lidar_noise:=0.01 map:="$map/slam_map.yaml" \
+            keepout_mask:="$map/keepout.yaml" places:="$map/slam_places.yaml" \
+            posegraph:="$map/room" > localize_launch.log 2>&1 &
+          launch=$!
+          status=0
+          timeout 1500 ros2 run bb_sim room_tour localize "$clutter" tour/localize || status=$?
+          kill -INT -- -$launch 2>/dev/null || true
+          sleep 10
+          kill -KILL -- -$launch 2>/dev/null || true
+          echo "LOCALIZE_PNG_BASE64_BEGIN"; base64 -w0 tour/localize/localize.png || true; echo
+          echo "LOCALIZE_PNG_BASE64_END"
           exit $status
 
       - name: Upload the map
@@ -82,5 +105,6 @@ jobs:
           name: room-tour-map
           path: |
             tour/
-            launch.log
+            map_launch.log
+            localize_launch.log
           if-no-files-found: warn

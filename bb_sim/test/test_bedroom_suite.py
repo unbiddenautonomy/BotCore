@@ -104,3 +104,50 @@ def test_overlay_png(tmp_path):
     path = tmp_path / 'overlay.png'
     map_compare.write_png(str(path), image)
     assert path.read_bytes()[:8] == b'\x89PNG\r\n\x1a\n'
+
+
+def steer_path():
+    pose, path = HOME.start_pose, [HOME.start_pose]
+    for *target, reverse in tour.load_tour(PATH):
+        while math.dist(pose[:2], target) >= tour.REACHED:
+            linear, angular = tour.command(pose, target, reverse)
+            pose = (pose[0] + linear * math.cos(pose[2]) * 0.05,
+                    pose[1] + linear * math.sin(pose[2]) * 0.05, pose[2] + angular * 0.05)
+            path.append(pose)
+    return path
+
+
+def test_areas_score_what_the_lidar_could_see_from_the_tour():
+    visible = map_compare.visible_cells(
+        HOME, LIDAR_HEIGHT, steer_path(), GEOMETRY['lidar_x'],
+        math.radians(GEOMETRY['lidar_fov_deg']))
+    truth = map_compare.truth_cells(HOME, LIDAR_HEIGHT)
+    assert 0.3 * len(truth) < len(visible) < len(truth)
+    data = yaml.safe_load(PATH.read_text())
+    areas = map_compare.by_area(data['areas'], visible, visible)
+    for name in data['tour_checks']['min_area_coverage']:
+        assert areas[name]['true_cells'] > 20, name
+        assert areas[name]['coverage'] == 1.0
+    # A map that missed the dressing area fails there and nowhere else.
+    dressing = map_export.inside_polygon(visible[:, 0], visible[:, 1], data['areas']['dressing'])
+    areas = map_compare.by_area(data['areas'], visible[~dressing], visible)
+    assert areas['dressing']['coverage'] < 0.2 and areas['bedroom']['coverage'] == 1.0
+
+
+def test_places_move_into_the_slam_frame_and_back():
+    start = HOME.start_pose
+    local = map_compare.to_frame(start, HOME.places['fridge'])
+    c, s = math.cos(start[2]), math.sin(start[2])
+    back = (start[0] + c * local[0] - s * local[1], start[1] + s * local[0] + c * local[1])
+    assert back == pytest.approx(HOME.places['fridge'][:2])
+    assert map_compare.to_frame(start, start) == pytest.approx((0.0, 0.0, 0.0))
+
+
+def test_clutter_extends_the_room_and_keeps_its_places_clear():
+    clutter = Home.load(PATH.parent / 'bedroom_suite_clutter.yaml')
+    assert len(clutter.boxes) > len(HOME.boxes)
+    assert clutter.walls == HOME.walls and clutter.places == HOME.places
+    visits = yaml.safe_load((PATH.parent / 'bedroom_suite_clutter.yaml').read_text())['visits']
+    for name in visits:
+        gap, nearest = clutter.clearance(footprint(clutter.places[name], LENGTH, WIDTH))
+        assert gap >= GAP, f'{name} is {gap:.3f} m from {nearest}'

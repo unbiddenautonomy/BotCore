@@ -1,7 +1,7 @@
 """Follow a home's tour: the waypoints, and the steering that room_tour and its test share."""
 import math
 
-import yaml
+from bb_sim.home import read_home
 
 SPEED = 0.15          # m/s, the base's cap without a head camera
 BACK_SPEED = 0.08     # m/s when backing to a waypoint
@@ -39,6 +39,5 @@ def load_tour(path):
     A waypoint is [x, y], or [x, y, back] for one the robot backs to, such as out of a
     dead end too narrow to turn in.
     """
-    with open(path) as stream:
-        points = yaml.safe_load(stream)['tour']
+    points = read_home(path)['tour']
     return [(float(p[0]), float(p[1]), len(p) > 2 and p[2] == 'back') for p in points]
