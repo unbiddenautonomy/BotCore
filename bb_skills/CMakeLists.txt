@@ -7,6 +7,7 @@ find_package(bb_interfaces REQUIRED)
 
 ament_python_install_package(${PROJECT_NAME})
 install(PROGRAMS
+  scripts/arm_skills
   scripts/motion_arbiter
   scripts/range_memory
   DESTINATION lib/${PROJECT_NAME})

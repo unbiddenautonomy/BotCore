@@ -1,0 +1,5 @@
+#!/usr/bin/env python3
+from bb_skills.arm_skills import main
+
+if __name__ == '__main__':
+    main()

@@ -22,7 +22,7 @@ import yaml
 
 # Real servers that have replaced their stub. Add a name from docs/contracts.md
 # here when its server lands.
-REAL_SERVERS = ['']
+REAL_SERVERS = ['/act/stow', '/act/set_height']
 
 
 def controller_params(robot, controllers_path):
@@ -63,7 +63,7 @@ def launch_setup(context):
     if lift == 'carriage':
         controllers.append('lift_controller')
     if arm != 'none':
-        controllers.append('arm_controller')
+        controllers += ['arm_controller', 'gripper_controller']
 
     return [
         Node(
@@ -110,6 +110,12 @@ def launch_setup(context):
             package='bb_safety',
             executable='supervisor',
             parameters=[{'control': control}],
+            output='screen',
+        ),
+        Node(
+            package='bb_skills',
+            executable='arm_skills',
+            parameters=[{'robot_yaml': robot_yaml}],
             output='screen',
         ),
         Node(

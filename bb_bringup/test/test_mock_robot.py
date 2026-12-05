@@ -6,6 +6,7 @@ cap, the command timeout, the simulated sensors, the mode and motion-enable
 signals, and that every action and service in the contract has a server that
 answers with a typed result code.
 """
+import importlib.util
 import os
 import time
 import unittest
@@ -31,6 +32,16 @@ from std_msgs.msg import Bool
 import yaml
 
 START_TIMEOUT = 60.0
+
+
+def real_servers():
+    """Names whose stub the launch file has replaced with a real server."""
+    path = os.path.join(
+        get_package_share_directory('bb_bringup'), 'launch', 'mock_robot.launch.py')
+    spec = importlib.util.spec_from_file_location('mock_robot_launch', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return set(module.REAL_SERVERS)
 
 
 @pytest.mark.launch_test
@@ -181,7 +192,10 @@ class TestMockRobot(unittest.TestCase):
         self.assertFalse(response.accepted)
 
     def test_every_action_answers_with_its_code(self):
+        real = real_servers()
         for entry in contract.ACTIONS:
+            if entry.name in real:
+                continue  # its own package's contract test checks every code
             with self.subTest(action=entry.name):
                 action = contract.action_type(entry)
                 client = ActionClient(self.node, action, entry.name)

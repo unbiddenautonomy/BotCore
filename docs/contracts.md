@@ -49,8 +49,8 @@ Each topic has exactly one publisher. All are `geometry_msgs/TwistStamped`. CI c
 | Name | Type | Served by | Stub answers |
 |---|---|---|---|
 | `/act/go_to_place` | `GoToPlace` | `bb_skills` | UNSUPPORTED |
-| `/act/stow` | `Stow` | `bb_skills` | UNSUPPORTED |
-| `/act/set_height` | `SetHeight` | `bb_skills` | UNSUPPORTED |
+| `/act/stow` | `Stow` | `bb_skills` | Real: `arm_skills` |
+| `/act/set_height` | `SetHeight` | `bb_skills` | Real: `arm_skills` |
 | `/act/pick` | `Pick` | `bb_skills` | UNSUPPORTED |
 | `/act/place` | `Place` | `bb_skills` | UNSUPPORTED |
 | `/act/tray_transfer` | `TrayTransfer` | `bb_skills` | UNSUPPORTED |
@@ -66,7 +66,11 @@ Each topic has exactly one publisher. All are `geometry_msgs/TwistStamped`. CI c
 | `/plan/run_task` | `RunTask` | `bhidu_executive` (Bhidu repository) | UNSUPPORTED |
 | `/plan/set_control_mode` | `SetControlMode` (srv) | `bb_safety` | Real: the supervisor |
 
-Arm motion uses the standard `FollowJointTrajectory` action on `arm_controller` and `lift_controller`. The gripper will use `control_msgs/ParallelGripperCommand`.
+Arm motion uses the standard `FollowJointTrajectory` action on `arm_controller` and `lift_controller`. The gripper uses `control_msgs/ParallelGripperCommand` on `/gripper_controller/gripper_cmd`.
+
+Nothing switches controllers. MoveIt, the skills and MoveIt Servo (on `/arm_controller/joint_trajectory`) all use the same trajectory controllers. A soft hold is cancelling the running `FollowJointTrajectory` goal, after which the controller holds where it is.
+
+`SetHeight` takes a preset name from `height_presets` in `robot.yaml` (lift joint positions) or `height_m`, the height of the bottom of the arm base plate above the floor. An unknown preset returns NOT_FOUND, a height outside the travel UNREACHABLE, and a body with no lift UNSUPPORTED.
 
 ## Time limits
 

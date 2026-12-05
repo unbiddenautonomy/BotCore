@@ -1,0 +1,40 @@
+# MoveIt Servo for jogging the arm from the glove or a game controller.
+# It publishes straight to arm_controller, so jogging needs no controller switch:
+# the supervisor stops a jog by stopping its commands, and the controller holds.
+publish_period: 0.02            # s. The controller manager runs at 50 Hz.
+max_expected_latency: 0.1
+incoming_command_timeout: 0.1   # s. Silence from the hand input reads as stop.
+
+command_in_type: unitless
+scale:
+  linear: 0.05                  # m/s at full stick
+  rotational: 0.3               # rad/s
+  joint: 0.3                    # rad/s
+
+command_out_type: trajectory_msgs/JointTrajectory
+command_out_topic: /arm_controller/joint_trajectory
+publish_joint_positions: true
+publish_joint_velocities: false
+publish_joint_accelerations: false
+
+use_smoothing: true
+smoothing_filter_plugin_name: online_signal_smoothing::AccelerationLimitedPlugin
+
+move_group_name: arm
+is_primary_planning_scene_monitor: false
+check_octomap_collisions: false
+
+lower_singularity_threshold: 10.0
+hard_stop_singularity_threshold: 30.0
+leaving_singularity_threshold_multiplier: 2.0
+joint_limit_margins: [0.1]
+
+cartesian_command_in_topic: ~/delta_twist_cmds
+joint_command_in_topic: ~/delta_joint_cmds
+joint_topic: /joint_states
+status_topic: ~/status
+
+check_collisions: true
+collision_check_rate: 10.0
+self_collision_proximity_threshold: 0.01
+scene_collision_proximity_threshold: 0.02
