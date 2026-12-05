@@ -182,9 +182,9 @@ class TestBaseDriving(unittest.TestCase):
             print(line)
 
     def approach(self, name, x, y, heading):
-        # Back away from the last obstacle, so that nothing the range memory holds
-        # from it sits in front of the robot after the jump.
-        self.drive(-1.0, 1.5)
+        # Back away from the last obstacle past the sensors' blind range (0.41 m), so
+        # that at the new place they see through what the range memory holds from it.
+        self.drive(-1.0, 3.0)
         self.spin_for(0.3)
         start = self.home.standoff((x, y), heading, self.length, self.width, STANDOFF)
         self.teleport(start)

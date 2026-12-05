@@ -1,6 +1,6 @@
 """The teleop mapper and game-controller adapter, without ROS."""
 from bb_teleop.mapping import (
-    GESTURE_DRIVE, GESTURE_NONE, JoyConfig, joy_to_intent, MapperConfig, STATE_RUN,
+    GESTURE_DRIVE, GESTURE_NONE, joy_to_intent, JoyConfig, MapperConfig, STATE_RUN,
     TeleopMapper)
 import pytest
 

@@ -10,7 +10,7 @@ younger than its timeout; otherwise the output is zero. Times are seconds.
 class Arbiter:
 
     def __init__(self, sources, enable_timeout=0.2):
-        """sources: list of (name, timeout) in priority order, highest first."""
+        """Take sources as a list of (name, timeout) in priority order, highest first."""
         self._timeouts = dict(sources)
         self._order = [name for name, _ in sources]
         self._last = {}

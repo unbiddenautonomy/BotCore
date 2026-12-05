@@ -1,14 +1,11 @@
-"""
-The motion arbiter alone: priority, and a zero output when motion enable drops or goes silent.
-"""
+"""The motion arbiter alone: priority, and zero output when motion enable drops or goes silent."""
 import time
 import unittest
 
 from geometry_msgs.msg import TwistStamped
 from launch import LaunchDescription
-import launch_testing
-import launch_testing.actions
 from launch_ros.actions import Node
+import launch_testing.actions
 import pytest
 import rclpy
 from std_msgs.msg import Bool
