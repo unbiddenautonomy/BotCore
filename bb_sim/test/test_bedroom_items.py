@@ -1,6 +1,8 @@
 """
-Objects and fixtures in the bedroom suite: they sit where they should, and the planner
-picks, opens or refuses each one as bedroom_suite_items.yaml expects.
+Check objects and fixtures in the bedroom suite.
+
+They sit where they should, and the planner picks, opens or refuses each one as
+bedroom_suite_items.yaml expects.
 
 The plans use the real arm model from bb_description (as test_reach.py does), so these
 tests take a minute or two.

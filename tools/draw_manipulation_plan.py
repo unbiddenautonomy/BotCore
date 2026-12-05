@@ -14,8 +14,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'bb_sim'))
-from bb_sim import manipulation  # noqa: E402
-from bb_sim.home import box_corners, footprint  # noqa: E402
+from bb_sim import manipulation  # noqa: E402, I100
+from bb_sim.home import box_corners, footprint  # noqa: E402, I100
 
 SCALE = 140          # pixels per metre
 MARGIN = 0.4         # m round the walls

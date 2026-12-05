@@ -46,7 +46,7 @@ def width_seen(obj, bearing):
 
 
 def near_edge(obj, bearing, inset):
-    """The point on the object's outline nearest the arm, moved inset back inside it."""
+    """Return the point on the outline nearest the arm, moved inset back inside it."""
     x, y = obj['at']
     if obj['shape'] == 'cylinder':
         reach = obj['size'][0] / 2.0
@@ -115,7 +115,7 @@ def grasps(obj, bearing, jaw_max=JAW_MAX):
         out.append({'kind': 'side', 'position': (x, y, z), 'axis': level,
                     'jaw_yaw': across_bearing, 'width': side + JAW_MARGIN, 'score': score})
     elif h >= MIN_SIDE_HEIGHT:
-        reasons.append(f'{side * 100:.0f} cm wide from the arm\'s side')
+        reasons.append(f"{side * 100:.0f} cm wide from the arm's side")
 
     out.sort(key=lambda grasp: -grasp['score'])
     return out, '' if out else '; '.join(reasons) or 'no grasp'

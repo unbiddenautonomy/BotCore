@@ -31,8 +31,8 @@ SRC = Path(__file__).resolve().parents[2]
 for _path in (SRC / 'bb_description' / 'scripts', SRC / 'bb_perception'):
     if str(_path) not in sys.path:
         sys.path.insert(0, str(_path))
-from bb_perception import grasp_rule  # noqa: E402
-import reach  # noqa: E402
+from bb_perception import grasp_rule  # noqa: E402, I100
+import reach  # noqa: E402, I100
 
 HOMES = Path(__file__).resolve().parents[1] / 'homes'
 ROBOT_YAML = SRC / 'bb_description' / 'config' / 'robot.yaml'
@@ -78,9 +78,12 @@ class Arm:
     TABLE_PITCH = math.radians(5.0)
 
     def _reach_table(self):
-        """Lowest carriage height that is clear for some grid pose in each cell of
-        (forward, up, gripper pitch) in the arm's plane, at lift 0. Cells with no pose hold
-        inf. Each pose also fills its neighbouring pitch cells, as the grid is that coarse."""
+        """
+        Tabulate the lowest clear carriage height per cell of the arm's plane.
+
+        Cells are (forward, up, gripper pitch) at lift 0. Cells with no pose hold inf.
+        Each pose also fills its neighbouring pitch cells, as the grid is that coarse.
+        """
         need = np.maximum(self.geo['deck_height'] + reach.MARGIN - self.grid_low_in,
                           -self.grid_low)
         need = np.maximum(need, 0.0) + 1e-6
@@ -100,9 +103,12 @@ class Arm:
         self._table_pitches = (np.arange(shape[2]) + self._table_lo[2] + 0.5) * self.TABLE_PITCH
 
     def quick(self, targets, axes, tilt, lift):
-        """Vectorised reach check from the table: (N,) bool for tool points and directions
-        in base_link at one carriage height. Coarse (about 3 cm, 5 deg): use solve() to
-        confirm."""
+        """
+        Check reach from the table: (N,) bool for tool points and directions.
+
+        Points and directions are in base_link, at one carriage height. Coarse (about
+        3 cm, 5 deg): use solve() to confirm.
+        """
         return self.quick_lifts(targets, axes, tilt, [lift])[0]
 
     def quick_lifts(self, targets, axes, tilt, lifts):
@@ -144,7 +150,7 @@ class Arm:
                          vector[2]])
 
     def _sample_links(self):
-        """A few dozen points per arm link that bound its collision hull."""
+        """Keep a few dozen points per arm link that bound its collision hull."""
         rng = np.random.default_rng(7)
         self.link_points = {}
         for link in self.check.arm_links:
@@ -185,8 +191,12 @@ class Arm:
         return np.append(pose[:3, 3] - target, 0.05 * max(0.0, angle - tilt * 0.8))
 
     def candidates(self, target, axis, tilt, lifts=None):
-        """Grid poses near the target with the axis in tolerance: (index, lift), lowest lift
-        first. lifts limits the carriage to the given heights (one value for a fixed lift)."""
+        """
+        Return grid poses near the target with the axis in tolerance.
+
+        Each is (index, lift), lowest lift first. lifts limits the carriage to the given
+        heights (one value for a fixed lift).
+        """
         bearing = math.atan2(target[1] - self.pan_origin[1], target[0] - self.pan_origin[0])
         if not self.lower[0] <= -bearing <= self.upper[0]:
             return bearing, []
@@ -218,9 +228,12 @@ class Arm:
         return bool(self.candidates(target, axis, tilt, lifts)[1])
 
     def solve(self, target, axis, tilt, lifts=None, seeds=4):
-        """Return (q, lift) putting the tool point on target with its axis within tilt of
-        axis, the arm clear of the chassis and the floor, or None. Lowest carriage first.
-        lifts=None lets the carriage move; a single value holds it there."""
+        """
+        Return (q, lift) putting the tool point on target, or None.
+
+        The axis is within tilt of axis, and the arm clear of the chassis and the floor.
+        Lowest carriage first. lifts=None lets the carriage move; a single value holds it.
+        """
         target, axis = np.asarray(target, float), np.asarray(axis, float)
         bearing, found = self.candidates(target, axis, tilt, lifts)
         fixed = lifts is not None and np.ndim(lifts) == 0
@@ -256,7 +269,7 @@ class Arm:
         return None
 
     def points(self, q, lift):
-        """Sampled arm part points in base_link, with the link each belongs to."""
+        """Return sampled arm part points in base_link, by link."""
         positions = {**dict(zip(reach.SOLVE_JOINTS, q)), 'lift_joint': lift}
         poses = self.model.link_poses(positions)
         return {link: local @ poses[link][:3, :3].T + poses[link][:3, 3]
@@ -268,7 +281,7 @@ class Arm:
 
 
 def to_base(pose, point):
-    """A map point (x, y, z) in base_link of a base at pose (x, y, yaw)."""
+    """Return a map point (x, y, z) in base_link of a base at pose (x, y, yaw)."""
     x, y, yaw = pose
     dx, dy = point[0] - x, point[1] - y
     c, s = math.cos(yaw), math.sin(yaw)
@@ -496,8 +509,12 @@ class Scene:
 
 
 def approach_poses(scene, obj):
-    """Parked base poses facing an object, nearest first: each heading straight at it
-    from the open floor, backed off until clear, plus small sideways shifts."""
+    """
+    Return parked base poses facing an object, nearest first.
+
+    Each heads straight at it from the open floor, backed off until clear, plus small
+    sideways shifts.
+    """
     if obj['surface'] == 'floor':
         headings = np.arange(16) * math.pi / 8
     else:
@@ -553,8 +570,12 @@ def plan_pick(scene, arm, obj, tries=12):
 
 
 def _try_grasp(scene, arm, obj, pose, grasp, heights=8):
-    """Try carriage heights from the lowest up, until the grasp, its pre-grasp and the
-    lift-off all reach with the carriage still and the arm clear of the furniture."""
+    """
+    Try carriage heights from the lowest up.
+
+    Stop at the first where the grasp, its pre-grasp and the lift-off all reach with the
+    carriage still and the arm clear of the furniture.
+    """
     target = to_base(pose, grasp['position'])
     axis = dir_to_base(pose, grasp['axis'])
     _, found = arm.candidates(target, axis, GRASP_TILT)
@@ -631,7 +652,7 @@ class Hinged:
                          s * self.closed[0] + c * self.closed[1]])
 
     def normal(self, deg):
-        """Unit normal of the leaf on the side it swings towards."""
+        """Return the leaf's unit normal on the side it swings towards."""
         d = self.direction(deg)
         return self.sense * np.array([-d[1], d[0]])
 
@@ -645,9 +666,12 @@ class Hinged:
         return np.array([*point, self.height]), np.array([*(-side), 0.0])
 
     def push_point(self, deg, along=None):
-        """Where a closed hand pushes the leaf further open, on the face the leaf moves away
-        from: near the free edge, or at a fraction along it from the hinge. And the push
-        direction."""
+        """
+        Return where a closed hand pushes the leaf further open, and the push direction.
+
+        The point is on the face the leaf moves away from: near the free edge, or at a
+        fraction along it from the hinge.
+        """
         back = -self.normal(deg)
         distance = self.width - 0.05 if along is None else self.width * along
         point = self.hinge + distance * self.direction(deg) + 0.04 * back
@@ -773,8 +797,7 @@ def _parts_clear(scene, pose, motion, values):
 
 
 def _stage(scene, arm, pose, motion, values, point_of, lifts):
-    """Longest run of values from the first that the hand follows from a still base:
-    (count, carriage height)."""
+    """Return the longest run the hand follows from a still base: (count, lift)."""
     points, axes = zip(*(point_of(value) for value in values))
     targets = np.array([to_base(pose, p) for p in points])
     directions = np.array([dir_to_base(pose, v) for v in axes])
@@ -786,8 +809,12 @@ def _stage(scene, arm, pose, motion, values, point_of, lifts):
 
 
 def _facing_poses(scene, point, near=0.3, far=0.85, step=0.075, spread=60.0):
-    """Clear parked poses with a point 0.3 to 0.85 m from the base centre and within
-    spread degrees of straight ahead, where the arm can work on it."""
+    """
+    Return clear parked poses from which the arm can work on a point.
+
+    The point is 0.3 to 0.85 m from the base centre and within spread degrees of
+    straight ahead.
+    """
     xs = np.arange(point[0] - far, point[0] + far + 1e-9, step)
     ys = np.arange(point[1] - far, point[1] + far + 1e-9, step)
     grid = np.stack(np.meshgrid(xs, ys, indexing='ij'), axis=-1).reshape(-1, 2)
@@ -812,9 +839,13 @@ def _facing_poses(scene, point, near=0.3, far=0.85, step=0.075, spread=60.0):
 
 
 def _confirm(scene, arm, pose, point_of, values, lift, ignore):
-    """Solve the first value exactly with the carriage free near the table's height, then
-    trim the run until its far end also solves at that height, with the arm clear of the
-    furniture at both ends: (values, lift)."""
+    """
+    Confirm a stage with exact solves: (values, lift).
+
+    Solve the first value with the carriage free near the table's height, then trim the
+    run until its far end also solves at that height, with the arm clear of the furniture
+    at both ends.
+    """
     def clear(solved):
         points = {link: to_map(pose, p) for link, p in arm.points(*solved).items()}
         return scene.arm_hits(points, ignore=ignore) is None
@@ -937,7 +968,7 @@ def _amount(plan, value):
 
 
 def markdown(scene, picks, opens):
-    """The two tables in docs/picking_and_opening.md."""
+    """Return the two tables in docs/picking_and_opening.md."""
     lines = ['| Object | On | Result | Base (x, y, heading) | Grasp | Carriage | Note |',
              '|---|---|---|---|---|---|---|']
     for obj in scene.objects:
