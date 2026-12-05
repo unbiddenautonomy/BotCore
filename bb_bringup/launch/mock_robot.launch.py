@@ -55,6 +55,7 @@ def launch_setup(context):
     control = LaunchConfiguration('control').perform(context)
     nav = LaunchConfiguration('nav').perform(context) == 'true'
     slam = LaunchConfiguration('slam').perform(context) == 'true'
+    lidar_noise = float(LaunchConfiguration('lidar_noise').perform(context))
     with open(robot_yaml) as stream:
         robot = yaml.safe_load(stream)
     arm, lift = robot['body']['arm'], robot['body']['lift']
@@ -104,7 +105,8 @@ def launch_setup(context):
         Node(
             package='bb_sim',
             executable='home_sim',
-            parameters=[{'home': home, 'robot_yaml': robot_yaml, 'publish_map_tf': not slam}],
+            parameters=[{'home': home, 'robot_yaml': robot_yaml, 'publish_map_tf': not slam,
+                         'range_noise': lidar_noise}],
             output='screen',
         ),
         Node(
@@ -196,5 +198,8 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'slam', default_value='false', choices=['true', 'false'],
             description='Run slam_toolbox mapping in place of the simulated map -> odom.'),
+        DeclareLaunchArgument(
+            'lidar_noise', default_value='0.0',
+            description='Standard deviation in metres of the simulated lidar ranges.'),
         OpaqueFunction(function=launch_setup),
     ])

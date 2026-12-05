@@ -61,7 +61,7 @@ jobs:
           home="$(ros2 pkg prefix bb_sim)/share/bb_sim/homes/$HOME_FILE"
           # In its own process group, so that everything it started stops with it.
           setsid ros2 launch bb_bringup mock_robot.launch.py home:="$home" slam:=true \
-            control:=auto > launch.log 2>&1 &
+            control:=auto lidar_noise:=0.01 > launch.log 2>&1 &
           launch=$!
           status=0
           timeout 1200 ros2 run bb_sim room_tour "$home" tour || status=$?
