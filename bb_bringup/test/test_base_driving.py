@@ -27,6 +27,7 @@ from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 import launch_testing.actions
+from nav_msgs.msg import Odometry
 import pytest
 import rclpy
 from sensor_msgs.msg import JointState
@@ -53,6 +54,8 @@ def generate_test_description():
 
 class TestBaseDriving(unittest.TestCase):
 
+    chain_up = False
+
     @classmethod
     def setUpClass(cls):
         rclpy.init()
@@ -65,6 +68,9 @@ class TestBaseDriving(unittest.TestCase):
         cls.width = cls.robot['geometry']['footprint_width']
         cls.pose = None
         cls.wheel_speed = None
+        cls.odom_seen = False
+        cls.node.create_subscription(
+            Odometry, '/odom', lambda _msg: setattr(cls, 'odom_seen', True), 10)
         cls.node.create_subscription(PoseStamped, '/sim/pose', cls._on_pose, 10)
         cls.node.create_subscription(JointState, '/joint_states', cls._on_joints, 10)
         cls.teleop_pub = cls.node.create_publisher(TeleopIntent, '/hmi/teleop', 10)
@@ -99,12 +105,17 @@ class TestBaseDriving(unittest.TestCase):
             rclpy.spin_once(self.node, timeout_sec=0.02)
 
     def wait_for_chain(self):
-        """Wait until the sim, the joints and the collision monitor's output are all up."""
+        """Wait until the sim, the drive controller and the collision monitor are all up."""
+        if TestBaseDriving.chain_up:
+            return
         end = time.monotonic() + START_TIMEOUT
-        while (self.pose is None or self.wheel_speed is None
+        while (self.pose is None or self.wheel_speed is None or not self.odom_seen
                or self.node.count_publishers('/act/cmd_vel/safe') == 0):
             self.assertLess(time.monotonic(), end, 'the mock robot did not come up')
             rclpy.spin_once(self.node, timeout_sec=0.1)
+        # The drive controller's odom transform must reach the collision monitor too.
+        self.spin_for(3.0)
+        TestBaseDriving.chain_up = True
 
     def send_intent(self, hold, forward=0.0):
         intent = TeleopIntent()
