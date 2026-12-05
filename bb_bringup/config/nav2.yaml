@@ -166,9 +166,13 @@ global_costmap:
         enabled: True
         filter_info_topic: /costmap_filter_info
       inflation_layer:
+        # Costs that fall off slowly to 0.6 m keep NavFn's path in the middle of a gap.
+        # With 4.0 and 0.45 it cut corners within a few cm of the inscribed radius, where
+        # the collision monitor's margin held the base still (beside the bed in the
+        # bedroom suite).
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.0
-        inflation_radius: 0.45
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.6
       always_send_full_costmap: True
 
 planner_server:
