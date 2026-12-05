@@ -2,16 +2,20 @@
 Simulate the lidar and the range-sensor grid in a home, from the robot's odometry.
 
 This is the light simulator that runs in CI next to the mock robot. It treats
-the mock robot's /odom as the true pose, ray-casts /scan at the lidar's height
-and one sensor_msgs/Range per ranger at its own height, and publishes a fixed
-map to odom transform in place of localisation.
+the mock robot's /odom as the true pose, ray-casts /scan at the lidar's height,
+casts a 3D cone for each ranger (so a ranger sees a shape once its beam has
+spread up or down to reach it), and publishes a fixed map to odom transform in
+place of localisation.
+
+For tests only, it also publishes the true pose on /sim/pose, and moves the
+robot to any pose in the map sent on /sim/teleport.
 """
 from array import array
 import math
 
 from bb_sim import raycast
 from bb_sim.home import Home
-from geometry_msgs.msg import TransformStamped
+from geometry_msgs.msg import PoseStamped, TransformStamped
 from nav_msgs.msg import Odometry
 import numpy as np
 import rclpy
@@ -49,6 +53,8 @@ class HomeSim(Node):
         self._lidar_segments = self._home.segments_at(geometry['lidar_height'])
         self._scan_angles = -math.pi + np.arange(points) * (2.0 * math.pi / points)
         self._odom_pose = (0.0, 0.0, 0.0)
+        self._origin = self._home.start_pose  # Pose of the odom frame in the map.
+        self._prisms = self._home.prisms()
 
         self._scan_pub = self.create_publisher(LaserScan, '/scan', qos_profile_sensor_data)
         self._rangers = []
@@ -57,20 +63,24 @@ class HomeSim(Node):
         if robot['capabilities']['has_upper_rangers']:
             for row in range(rangers['rows']):
                 height = rangers['first_row_height'] + row * rangers['spacing']
-                segments = self._home.segments_at(height)
                 for col in range(rangers['columns']):
                     name = f'r{row}c{col}'
                     offset_y = ((rangers['columns'] - 1) / 2.0 - col) * rangers['spacing']
                     publisher = self.create_publisher(
                         Range, f'/sense/rangers/{name}', qos_profile_sensor_data)
-                    self._rangers.append((name, offset_y, segments, publisher))
+                    self._rangers.append((name, offset_y, height, publisher))
 
         self.create_subscription(Odometry, '/odom', self._on_odom, 10)
+        self.create_subscription(PoseStamped, '/sim/teleport', self._on_teleport, 10)
+        self._pose_pub = self.create_publisher(PoseStamped, '/sim/pose', 10)
         self.create_timer(1.0 / rate, self._tick)
 
-        if publish_map_tf:
-            self._tf = StaticTransformBroadcaster(self)
-            x, y, yaw = self._home.start_pose
+        self._tf = StaticTransformBroadcaster(self) if publish_map_tf else None
+        self._send_map_tf()
+
+    def _send_map_tf(self):
+        if self._tf is not None:
+            x, y, yaw = self._origin
             transform = TransformStamped()
             transform.header.stamp = self.get_clock().now().to_msg()
             transform.header.frame_id = 'map'
@@ -86,9 +96,22 @@ class HomeSim(Node):
         yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
         self._odom_pose = (msg.pose.pose.position.x, msg.pose.pose.position.y, yaw)
 
+    def _on_teleport(self, msg):
+        """Move the odom frame in the map so that the robot stands at the pose sent."""
+        q = msg.pose.orientation
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        origin_yaw = yaw - self._odom_pose[2]
+        ox, oy = self._odom_pose[0], self._odom_pose[1]
+        self._origin = (
+            msg.pose.position.x - (ox * math.cos(origin_yaw) - oy * math.sin(origin_yaw)),
+            msg.pose.position.y - (ox * math.sin(origin_yaw) + oy * math.cos(origin_yaw)),
+            origin_yaw)
+        self._send_map_tf()
+        self._tick()
+
     def _map_pose(self):
-        x, y = compose(self._home.start_pose, self._odom_pose[0], self._odom_pose[1])
-        return (x, y, self._home.start_pose[2] + self._odom_pose[2])
+        x, y = compose(self._origin, self._odom_pose[0], self._odom_pose[1])
+        return (x, y, self._origin[2] + self._odom_pose[2])
 
     def _tick(self):
         pose = self._map_pose()
@@ -108,9 +131,17 @@ class HomeSim(Node):
         scan.ranges = array('f', ranges.tolist())
         self._scan_pub.publish(scan)
 
+        truth = PoseStamped()
+        truth.header.stamp = stamp
+        truth.header.frame_id = 'map'
+        truth.pose.position.x, truth.pose.position.y = pose[0], pose[1]
+        truth.pose.orientation.z = math.sin(pose[2] / 2.0)
+        truth.pose.orientation.w = math.cos(pose[2] / 2.0)
+        self._pose_pub.publish(truth)
+
         cfg = self._ranger_cfg
         fov = math.radians(cfg['fov_deg'])
-        for name, offset_y, segments, publisher in self._rangers:
+        for name, offset_y, height, publisher in self._rangers:
             msg = Range()
             msg.header.stamp = stamp
             msg.header.frame_id = f'ranger_{name}_link'
@@ -118,8 +149,9 @@ class HomeSim(Node):
             msg.field_of_view = fov
             msg.min_range = float(cfg['min_range'])
             msg.max_range = float(cfg['max_range'])
-            msg.range = raycast.cone(
-                compose(pose, cfg['x'], offset_y), pose[2], fov, segments, cfg['max_range'])
+            msg.range = raycast.cone3d(
+                compose(pose, cfg['x'], offset_y), height, pose[2], fov, self._prisms,
+                cfg['max_range'])
             publisher.publish(msg)
 
 

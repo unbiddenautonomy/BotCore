@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+from bb_safety.supervisor import main
+
+main()
