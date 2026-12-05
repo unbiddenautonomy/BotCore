@@ -53,3 +53,23 @@ sudo usermod -aG dialout $USER
 - The C1 sees one slice of the room at its own height. Table tops and chair seats above that slice do not appear, just as on the robot.
 - The map frame starts where the lidar was when you launched.
 - On the robot, wheel odometry from the base replaces rf2o: `mapping.launch.py` runs beside the robot bring-up, with the same slam_toolbox settings.
+
+## A virtual room from a RoomPlan scan
+
+Before the lidar arrives you can map a copy of the room in simulation. Scan the room with Apple's RoomPlan (for example the free 3D Scanner App, or any app that exports RoomPlan's USDZ), then turn the scan into a home file:
+
+```bash
+pip install usd-core numpy
+python3 tools/roomplan_to_home.py RoomMap.usdz bb_sim/homes/my_room.yaml
+```
+
+The output is a draft. RoomPlan misses glass and draws furniture that floats off the floor (a wall-hung TV unit, a bed on an inset plinth) as solid down to it, so correct the draft against photos of the room. `bb_sim/homes/bedroom_suite.yaml` is a corrected file, with notes at the top on what changed. Add a `tour:` of waypoints the robot can drive.
+
+Then drive the tour with slam_toolbox mapping:
+
+```bash
+ros2 launch bb_bringup mock_robot.launch.py home:=$PWD/bb_sim/homes/my_room.yaml slam:=true control:=auto
+ros2 run bb_sim room_tour bb_sim/homes/my_room.yaml tour_out   # in a second terminal
+```
+
+`tour_out/overlay.png` shows the SLAM map in the room: black walls are what SLAM drew, red ones are walls it never saw, and blue is the robot's path. `result.json` scores the map: `precision` is the share of SLAM walls that sit on a real wall, and `coverage` the share of real walls that SLAM found. The **Simulated room tour** workflow runs the same thing in CI for any home with a tour and uploads the result.
