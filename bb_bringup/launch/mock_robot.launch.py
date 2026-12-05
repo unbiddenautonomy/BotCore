@@ -5,8 +5,12 @@ ros2_control runs every joint on mock_components/GenericSystem, bb_sim provides
 /scan and the range sensors from the simulated home, mock_safety_bridge stands
 in for the safety controller, and stub_servers answers every action and service
 that has no real server yet. The supervisor, the teleop mapper and the base
-command chain (arbiter, range memory, collision monitor) are the real ones.
-A real component replaces its stand-in here.
+command chain (arbiter, range memory, collision monitor) are the real ones, and
+so are place memory and GoToPlace. A real component replaces its stand-in here.
+
+nav:=true adds Nav2, with a map and a keep-out mask made from the simulated home,
+and the simulator's perfect map -> odom transform. slam:=true adds slam_toolbox
+in mapping mode instead of that transform.
 """
 import os
 import tempfile
@@ -22,7 +26,7 @@ import yaml
 
 # Real servers that have replaced their stub. Add a name from docs/contracts.md
 # here when its server lands.
-REAL_SERVERS = ['/act/stow', '/act/set_height']
+REAL_SERVERS = ['/act/stow', '/act/set_height', '/act/go_to_place', '/perceive/get_place']
 
 
 def controller_params(robot, controllers_path):
@@ -49,6 +53,8 @@ def launch_setup(context):
     robot_yaml = LaunchConfiguration('robot_yaml').perform(context)
     home = LaunchConfiguration('home').perform(context)
     control = LaunchConfiguration('control').perform(context)
+    nav = LaunchConfiguration('nav').perform(context) == 'true'
+    slam = LaunchConfiguration('slam').perform(context) == 'true'
     with open(robot_yaml) as stream:
         robot = yaml.safe_load(stream)
     arm, lift = robot['body']['arm'], robot['body']['lift']
@@ -65,7 +71,7 @@ def launch_setup(context):
     if arm != 'none':
         controllers += ['arm_controller', 'gripper_controller']
 
-    return [
+    actions = [
         Node(
             package='robot_state_publisher',
             executable='robot_state_publisher',
@@ -98,7 +104,7 @@ def launch_setup(context):
         Node(
             package='bb_sim',
             executable='home_sim',
-            parameters=[{'home': home, 'robot_yaml': robot_yaml}],
+            parameters=[{'home': home, 'robot_yaml': robot_yaml, 'publish_map_tf': not slam}],
             output='screen',
         ),
         Node(
@@ -124,6 +130,7 @@ def launch_setup(context):
             parameters=[{
                 'max_speed': float(robot['limits']['base_max_speed']),
                 'max_turn': float(robot['limits']['base_max_turn']),
+                'max_reverse': float(robot['limits']['base_max_reverse']),
             }],
             output='screen',
         ),
@@ -138,7 +145,34 @@ def launch_setup(context):
             parameters=[{'skip': REAL_SERVERS}],
             output='screen',
         ),
+        # The simulated home's places stand in for the saved places of the real home.
+        Node(
+            package='bb_perception',
+            executable='place_memory',
+            parameters=[{'places_file': home}],
+            output='screen',
+        ),
+        Node(
+            package='bb_skills',
+            executable='go_to_place',
+            output='screen',
+        ),
     ]
+    if nav:
+        from bb_sim.home import Home
+        from bb_sim.map_export import export
+        map_yaml, mask_yaml = export(
+            Home.load(home), tempfile.mkdtemp(prefix='bb_map_'),
+            float(robot['geometry']['lidar_height']))
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(bringup, 'launch', 'navigation.launch.py')),
+            launch_arguments={
+                'robot_yaml': robot_yaml, 'map': map_yaml, 'keepout_mask': mask_yaml}.items()))
+    if slam:
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(bringup, 'launch', 'mapping.launch.py'))))
+    return actions
 
 
 def generate_launch_description():
@@ -156,5 +190,11 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'control', default_value='manual', choices=['manual', 'auto'],
             description='Control mode the supervisor starts in.'),
+        DeclareLaunchArgument(
+            'nav', default_value='false', choices=['true', 'false'],
+            description='Run Nav2 on a map made from the simulated home.'),
+        DeclareLaunchArgument(
+            'slam', default_value='false', choices=['true', 'false'],
+            description='Run slam_toolbox mapping in place of the simulated map -> odom.'),
         OpaqueFunction(function=launch_setup),
     ])

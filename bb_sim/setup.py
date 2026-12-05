@@ -24,6 +24,7 @@ setup(
         'console_scripts': [
             'home_sim = bb_sim.home_sim:main',
             'sdf_export = bb_sim.sdf_export:main',
+            'map_export = bb_sim.map_export:main',
         ],
     },
 )

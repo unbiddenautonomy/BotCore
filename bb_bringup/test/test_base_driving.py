@@ -20,9 +20,10 @@ import time
 import unittest
 
 from ament_index_python.packages import get_package_share_directory
-from bb_interfaces.msg import TeleopIntent
+from bb_interfaces.msg import Mode, TeleopIntent
+from bb_interfaces.srv import SetControlMode
 from bb_sim.home import footprint, Home
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, TwistStamped
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -30,7 +31,7 @@ import launch_testing.actions
 from nav_msgs.msg import Odometry
 import pytest
 import rclpy
-from sensor_msgs.msg import JointState
+from sensor_msgs.msg import JointState, PointCloud2
 import yaml
 
 HOME = os.path.join(get_package_share_directory('bb_sim'), 'homes', 'obstacle_course.yaml')
@@ -69,12 +70,18 @@ class TestBaseDriving(unittest.TestCase):
         cls.pose = None
         cls.wheel_speed = None
         cls.odom_seen = False
+        cls.memory_seen = False
         cls.node.create_subscription(
             Odometry, '/odom', lambda _msg: setattr(cls, 'odom_seen', True), 10)
+        cls.node.create_subscription(
+            PointCloud2, '/perceive/range_memory',
+            lambda _msg: setattr(cls, 'memory_seen', True), 10)
         cls.node.create_subscription(PoseStamped, '/sim/pose', cls._on_pose, 10)
         cls.node.create_subscription(JointState, '/joint_states', cls._on_joints, 10)
         cls.teleop_pub = cls.node.create_publisher(TeleopIntent, '/hmi/teleop', 10)
         cls.teleport_pub = cls.node.create_publisher(PoseStamped, '/sim/teleport', 10)
+        cls.skill_pub = cls.node.create_publisher(TwistStamped, '/act/cmd_vel/skill', 10)
+        cls.set_mode = cls.node.create_client(SetControlMode, '/plan/set_control_mode')
 
     @classmethod
     def tearDownClass(cls):
@@ -110,6 +117,7 @@ class TestBaseDriving(unittest.TestCase):
             return
         end = time.monotonic() + START_TIMEOUT
         while (self.pose is None or self.wheel_speed is None or not self.odom_seen
+               or not self.memory_seen
                or self.node.count_publishers('/act/cmd_vel/safe') == 0):
             self.assertLess(time.monotonic(), end, 'the mock robot did not come up')
             rclpy.spin_once(self.node, timeout_sec=0.1)
@@ -136,6 +144,29 @@ class TestBaseDriving(unittest.TestCase):
             if on_pose is not None and self.pose is not None:
                 on_pose(self.pose)
         self.spin_for(seconds, each)
+
+    def set_control(self, control):
+        self.assertTrue(self.set_mode.wait_for_service(timeout_sec=10.0))
+        future = self.set_mode.call_async(SetControlMode.Request(control=control, source='test'))
+        rclpy.spin_until_future_complete(self.node, future, timeout_sec=10.0)
+        self.assertTrue(future.result().accepted)
+
+    def back_away(self, distance):
+        """Reverse as a skill would, in auto mode: a hand may only reverse slowly."""
+        self.set_control(Mode.CONTROL_AUTO)
+        next_send = [time.monotonic()]
+
+        def each():
+            if time.monotonic() >= next_send[0]:
+                cmd = TwistStamped()
+                cmd.header.stamp = self.node.get_clock().now().to_msg()
+                cmd.header.frame_id = 'base_link'
+                cmd.twist.linear.x = -0.15
+                self.skill_pub.publish(cmd)
+                next_send[0] += 0.02
+        self.spin_for(distance / 0.15, each)
+        self.spin_for(0.3)
+        self.set_control(Mode.CONTROL_MANUAL)
 
     def teleport(self, pose):
         msg = PoseStamped()
@@ -195,8 +226,7 @@ class TestBaseDriving(unittest.TestCase):
     def approach(self, name, x, y, heading):
         # Back away from the last obstacle past the sensors' blind range (0.41 m), so
         # that at the new place they see through what the range memory holds from it.
-        self.drive(-1.0, 3.0)
-        self.spin_for(0.3)
+        self.back_away(0.45)
         start = self.home.standoff((x, y), heading, self.length, self.width, STANDOFF)
         self.teleport(start)
         self.spin_for(0.6)  # Let every sensor and the range memory see the new place.

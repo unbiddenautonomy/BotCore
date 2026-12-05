@@ -27,7 +27,7 @@ import pytest
 import rclpy
 from rclpy.action import ActionClient
 from rclpy.qos import DurabilityPolicy, qos_profile_sensor_data, QoSProfile
-from sensor_msgs.msg import JointState, LaserScan, Range
+from sensor_msgs.msg import JointState, LaserScan, PointCloud2, Range
 from std_msgs.msg import Bool
 import yaml
 
@@ -72,7 +72,8 @@ class TestMockRobot(unittest.TestCase):
                 ('ranger', Range, contract.TOPIC_RANGERS + '/r0c1', qos_profile_sensor_data),
                 ('enable', Bool, contract.TOPIC_MOTION_ENABLE, 10),
                 ('safety', SafetyState, contract.TOPIC_SAFETY_STATE, 10),
-                ('mode', Mode, contract.TOPIC_MODE, latched)):
+                ('mode', Mode, contract.TOPIC_MODE, latched),
+                ('range_memory', PointCloud2, '/perceive/range_memory', 10)):
             cls.node.create_subscription(
                 msg_type, topic, lambda msg, key=key: cls.last.__setitem__(key, msg), qos)
         # Drive as a skill would: through the arbiter and the collision monitor.
@@ -80,9 +81,15 @@ class TestMockRobot(unittest.TestCase):
         cls.teleop_pub = cls.node.create_publisher(TeleopIntent, contract.TOPIC_TELEOP, 10)
         cls.set_mode = cls.node.create_client(SetControlMode, contract.SET_CONTROL_MODE)
 
-        # Wait for the collision monitor, the last link to the wheels, to come up.
+        # Wait for the whole chain to the wheels: the drive controller's odometry, the
+        # collision monitor, and the range memory it needs before it lets the base move.
         end = time.monotonic() + START_TIMEOUT
-        while cls.node.count_publishers(contract.TOPIC_CMD_SAFE) == 0 and time.monotonic() < end:
+        while time.monotonic() < end and not (
+                {'odom', 'range_memory'} <= cls.last.keys()
+                and cls.node.count_publishers(contract.TOPIC_CMD_SAFE) > 0):
+            rclpy.spin_once(cls.node, timeout_sec=0.1)
+        end = time.monotonic() + 2.0
+        while time.monotonic() < end:
             rclpy.spin_once(cls.node, timeout_sec=0.1)
 
     @classmethod
@@ -158,7 +165,8 @@ class TestMockRobot(unittest.TestCase):
     def test_simulated_sensors_publish(self):
         scan = self.wait_for('scan')
         self.assertEqual(scan.header.frame_id, 'lidar_link')
-        self.assertEqual(len(scan.ranges), 360)
+        fov = self.robot['geometry'].get('lidar_fov_deg', 360.0)
+        self.assertEqual(len(scan.ranges), 360 if fov >= 360.0 else int(round(fov)) + 1)
         self.assertTrue(any(0.1 < r < 12.0 for r in scan.ranges))
         ranger = self.wait_for('ranger')
         self.assertEqual(ranger.header.frame_id, 'ranger_r0c1_link')

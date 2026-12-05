@@ -48,7 +48,7 @@ Each topic has exactly one publisher. All are `geometry_msgs/TwistStamped`. CI c
 
 | Name | Type | Served by | Stub answers |
 |---|---|---|---|
-| `/act/go_to_place` | `GoToPlace` | `bb_skills` | UNSUPPORTED |
+| `/act/go_to_place` | `GoToPlace` | `bb_skills` | Real. UNSUPPORTED when Nav2 is not running |
 | `/act/stow` | `Stow` | `bb_skills` | Real: `arm_skills` |
 | `/act/set_height` | `SetHeight` | `bb_skills` | Real: `arm_skills` |
 | `/act/pick` | `Pick` | `bb_skills` | UNSUPPORTED |
@@ -58,7 +58,7 @@ Each topic has exactly one publisher. All are `geometry_msgs/TwistStamped`. CI c
 | `/act/operate_fixture` | `OperateFixture` | `bb_skills` | UNSUPPORTED |
 | `/perceive/find_objects` | `FindObjects` | `bb_perception` | UNSUPPORTED |
 | `/perceive/plan_grasps` | `PlanGrasps` | `bb_perception` | UNSUPPORTED |
-| `/perceive/get_place` | `GetPlace` (srv) | `bb_perception` | NOT_FOUND |
+| `/perceive/get_place` | `GetPlace` (srv) | `bb_perception` | Real: place memory, from a places file |
 | `/perceive/get_fixture` | `GetFixture` (srv) | `bb_perception` | NOT_FOUND |
 | `/perceive/save_fixture` | `SaveFixture` (srv) | `bb_perception` | UNSUPPORTED |
 | `/safety/declare_contact` | `DeclareContact` (srv) | `bb_safety` | UNSUPPORTED |
@@ -91,6 +91,7 @@ Nothing switches controllers. MoveIt, the skills and MoveIt Servo (on `/arm_cont
 - The arbiter (`bb_skills/motion_arbiter`) gives priority to teleop, then skill, then Nav2. A source counts for 0.1, 0.25 and 0.5 s after its last command. It sends zero at 50 Hz whenever motion enable is false or silent for 0.2 s. It replaces `twist_mux`, whose lock fails closed on silence but then publishes nothing instead of zero, and whose lock is true for stop.
 - The teleop mapper publishes only while a person drives, then 0.3 s of zeros, then nothing, so that in autonomous mode skill and Nav2 commands get through.
 - The collision monitor slows the base so that the footprint, grown by 6 cm, never meets an obstacle within 1.2 s. Driving away is never slowed. Its sources are `/scan` and `/perceive/range_memory`, and a source silent for 0.5 s stops the base.
+- Nav2's controller server is the only publisher of `/act/cmd_vel/nav`. Nav2 runs without its behaviour server, velocity smoother or collision monitor, so no other Nav2 node commands the base.
 - The arm controllers are never switched. A skill that loses motion enable cancels its `FollowJointTrajectory` goal, and the controller holds.
 
 ## Replacing a stub

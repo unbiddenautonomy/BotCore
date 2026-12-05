@@ -24,6 +24,7 @@ class TeleopMapperNode(Node):
         self._mapper = TeleopMapper(MapperConfig(
             max_speed=self.declare_parameter('max_speed', 0.15).value,
             max_turn=self.declare_parameter('max_turn', 0.6).value,
+            max_reverse=self.declare_parameter('max_reverse', 0.05).value,
             teleop_timeout=self.declare_parameter('teleop_timeout', 0.1).value,
             deadband=self.declare_parameter('deadband', 0.05).value,
             zero_tail=self.declare_parameter('zero_tail', 0.3).value))

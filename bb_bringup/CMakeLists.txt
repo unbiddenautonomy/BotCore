@@ -3,7 +3,7 @@ project(bb_bringup)
 
 find_package(ament_cmake REQUIRED)
 
-install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY launch config behavior_trees DESTINATION share/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(launch_testing_ament_cmake REQUIRED)
@@ -11,6 +11,8 @@ if(BUILD_TESTING)
   add_launch_test(test/test_arm_skills.py TIMEOUT 300)
   add_launch_test(test/test_arm_skills_no_lift.py TIMEOUT 200)
   add_launch_test(test/test_base_driving.py TIMEOUT 600)
+  add_launch_test(test/test_navigation.py TIMEOUT 600)
+  add_launch_test(test/test_mapping.py TIMEOUT 300)
 endif()
 
 ament_package()
