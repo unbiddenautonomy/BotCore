@@ -13,7 +13,7 @@ import tempfile
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, OpaqueFunction, TimerAction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import yaml
@@ -80,7 +80,12 @@ def launch_setup(context):
         node('nav2_controller', 'controller_server',
              remappings=[('cmd_vel', '/act/cmd_vel/nav')]),
         node('nav2_bt_navigator', 'bt_navigator'),
-        node('nav2_lifecycle_manager', 'lifecycle_manager', name='lifecycle_manager_navigation'),
+        # Started a little after the servers: a change_state call sent before the client and
+        # service have fully discovered each other can lose its response, and the lifecycle
+        # manager then waits for it forever.
+        TimerAction(period=3.0, actions=[
+            node('nav2_lifecycle_manager', 'lifecycle_manager',
+                 name='lifecycle_manager_navigation')]),
     ]
 
 

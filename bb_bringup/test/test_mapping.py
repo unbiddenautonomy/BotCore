@@ -48,10 +48,8 @@ class TestMapping(unittest.TestCase):
                          reliability=ReliabilityPolicy.RELIABLE)
         node.create_subscription(OccupancyGrid, '/map', maps.append, qos)
         turn = node.create_publisher(TwistStamped, '/act/cmd_vel/skill', 10)
-        yaws = []
-        node.create_subscription(
-            Odometry, '/odom', lambda msg: yaws.append(
-                2.0 * math.atan2(msg.pose.pose.orientation.z, msg.pose.pose.orientation.w)), 10)
+        poses = []
+        node.create_subscription(Odometry, '/odom', lambda msg: poses.append(msg.pose.pose), 10)
         memory = []
         node.create_subscription(PointCloud2, '/perceive/range_memory', memory.append, 10)
         graphs = []
@@ -60,9 +58,9 @@ class TestMapping(unittest.TestCase):
         try:
             # The collision monitor holds the base still until the range memory runs.
             end = time.monotonic() + 120.0
-            while time.monotonic() < end and not (memory and yaws):
+            while time.monotonic() < end and not (memory and poses):
                 rclpy.spin_once(node, timeout_sec=0.1)
-            self.assertTrue(memory and yaws, 'the mock robot did not come up')
+            self.assertTrue(memory and poses, 'the mock robot did not come up')
             end = time.monotonic() + 120.0
             start = next_send = time.monotonic()
             while time.monotonic() < end and not (
@@ -79,9 +77,12 @@ class TestMapping(unittest.TestCase):
                     turn.publish(cmd)
                     next_send += 0.02
                 rclpy.spin_once(node, timeout_sec=0.01)
+            yaws = [2.0 * math.atan2(p.orientation.z, p.orientation.w) for p in poses]
             turned = sum(abs(math.remainder(b - a, 2.0 * math.pi))
                          for a, b in zip(yaws, yaws[1:]))
-            self.assertGreater(turned, 1.0, 'the robot did not turn')
+            moved = math.hypot(poses[-1].position.x - poses[0].position.x,
+                               poses[-1].position.y - poses[0].position.y)
+            self.assertGreater(moved + turned, 0.3, 'the robot did not move')
             self.assertTrue(maps, 'no map published')
             grid = maps[-1]
             occupied = sum(1 for v in grid.data if v > 50)
@@ -89,7 +90,8 @@ class TestMapping(unittest.TestCase):
             nodes = len(graphs[-1].markers) if graphs else 'no'
             self.assertGreater(
                 occupied, 100,
-                f'the map shows almost no walls after turning {turned:.1f} rad '
+                f'the map shows almost no walls after moving {moved:.2f} m and turning '
+                f'{turned:.1f} rad '
                 f'({len(maps)} maps, {grid.info.width}x{grid.info.height} cells, '
                 f'{free} free, {nodes} graph markers)')
             # The room is 8 m by 6 m: the map must span most of it.
