@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+from bb_skills.range_memory import main
+
+main()

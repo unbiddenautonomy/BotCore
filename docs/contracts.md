@@ -17,7 +17,7 @@ The readable summary of how components talk. The interface files in `bb_interfac
 
 | Topic | Type | Publisher | Notes |
 |---|---|---|---|
-| `/safety/state` | `bb_interfaces/SafetyState` | safety bridge | A zeroed message reads as a stop |
+| `/safety/state` | `bb_interfaces/SafetyState` | safety bridge | A zeroed message, or 0.25 s of silence, reads as a stop. `bb_testing/mock_safety_bridge` on the mock robot |
 | `/safety/motion_enable` | `std_msgs/Bool` | supervisor | 20 Hz. Silence for 0.2 s reads as false |
 | `/safety/heartbeat` | `std_msgs/Empty` | supervisor | Sent only while the control loop runs on time |
 | `/plan/mode` | `bb_interfaces/Mode` | supervisor | Latched |
@@ -29,10 +29,12 @@ The readable summary of how components talk. The interface files in `bb_interfac
 | `/sense/{head,wrist}_camera/color/image_raw` | `sensor_msgs/Image` | camera drivers | Plus `camera_info`; `depth` and `points` only when fitted |
 | `/perceive/people` | `vision_msgs/Detection3DArray` | people detector | No data means assume a person is near |
 | `/perceive/objects` | `vision_msgs/Detection3DArray` | world memory | Last-seen objects |
+| `/perceive/range_memory` | `sensor_msgs/PointCloud2` | range memory (`bb_skills`) | What the range sensors have seen, in `odom`, for the collision monitor. Silent while any ranger is silent |
+| `/act/collision_state` | `nav2_msgs/CollisionMonitorState` | collision monitor | Which zone acts, for logs and the HMI |
 
 ## Base command chain
 
-Each topic has exactly one publisher. All are `geometry_msgs/TwistStamped`.
+Each topic has exactly one publisher. All are `geometry_msgs/TwistStamped`. CI checks the last two.
 
 | Topic | Publisher | Subscriber |
 |---|---|---|
@@ -62,7 +64,7 @@ Each topic has exactly one publisher. All are `geometry_msgs/TwistStamped`.
 | `/safety/declare_contact` | `DeclareContact` (srv) | `bb_safety` | UNSUPPORTED |
 | `/hmi/ask_user` | `AskUser` | `bb_hmi` | UNSUPPORTED |
 | `/plan/run_task` | `RunTask` | `bhidu_executive` (Bhidu repository) | UNSUPPORTED |
-| `/plan/set_control_mode` | `SetControlMode` (srv) | `bb_safety` | Served by `mock_supervisor` |
+| `/plan/set_control_mode` | `SetControlMode` (srv) | `bb_safety` | Real: the supervisor |
 
 Arm motion uses the standard `FollowJointTrajectory` action on `arm_controller` and `lift_controller`. The gripper uses `control_msgs/ParallelGripperCommand` on `/gripper_controller/gripper_cmd`.
 
@@ -75,14 +77,21 @@ Nothing switches controllers. MoveIt, the skills and MoveIt Servo (on `/arm_cont
 | From | To | Limit | Enforced by |
 |---|---|---|---|
 | Unexpected contact | Silent and still | 0.3 s | Contact monitor, supervisor |
-| Open hand | Base at rest | 0.5 s | Teleop mapper, arbiter |
+| Open hand | Base at rest | 0.5 s | Teleop mapper, arbiter (checked in CI) |
 | Glove radio silent | Read as an open hand | 0.1 s | Glove receiver |
 | Hold pulses stop | Everything still, or a watchdog stop | 1 s | Safety controller |
 | Stop word | Motion halted | 0.5 s | Voice pipeline, supervisor |
-| Motion enable silent | Read as false | 0.2 s | Every consumer |
+| Motion enable silent | Read as false | 0.2 s | Every consumer (arbiter checked in CI) |
 | Setpoints stop arriving | Hold position or zero speed | 100 to 200 ms | Controllers |
 | Heartbeat lost | Watchdog stop | 500 ms | Safety controller |
 | Skill paused | Returns SAFETY_STOP | 30 s | Skill servers |
+
+## Base command chain rules
+
+- The arbiter (`bb_skills/motion_arbiter`) gives priority to teleop, then skill, then Nav2. A source counts for 0.1, 0.25 and 0.5 s after its last command. It sends zero at 50 Hz whenever motion enable is false or silent for 0.2 s. It replaces `twist_mux`, whose lock fails closed on silence but then publishes nothing instead of zero, and whose lock is true for stop.
+- The teleop mapper publishes only while a person drives, then 0.3 s of zeros, then nothing, so that in autonomous mode skill and Nav2 commands get through.
+- The collision monitor slows the base so that the footprint, grown by 6 cm, never meets an obstacle within 1.2 s. Driving away is never slowed. Its sources are `/scan` and `/perceive/range_memory`, and a source silent for 0.5 s stops the base.
+- The arm controllers are never switched. A skill that loses motion enable cancels its `FollowJointTrajectory` goal, and the controller holds.
 
 ## Replacing a stub
 

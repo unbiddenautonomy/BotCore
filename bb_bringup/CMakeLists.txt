@@ -10,6 +10,7 @@ if(BUILD_TESTING)
   add_launch_test(test/test_mock_robot.py TIMEOUT 300)
   add_launch_test(test/test_arm_skills.py TIMEOUT 300)
   add_launch_test(test/test_arm_skills_no_lift.py TIMEOUT 200)
+  add_launch_test(test/test_base_driving.py TIMEOUT 600)
 endif()
 
 ament_package()

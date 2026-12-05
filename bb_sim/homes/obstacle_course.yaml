@@ -1,0 +1,54 @@
+# A test room for obstacle safety: one of each hard obstacle, each with room to approach it.
+# CI drives the mock robot at each one, head-on and at 30 degrees to either side, and checks
+# that the base stops without touching it. Unlike sample_home.yaml, this file is a fixed test
+# fixture and is not replaced by the measured home.
+#
+# Same format as sample_home.yaml. Heights are bands `z: [bottom, top]` in metres.
+# The lidar slice is at 0.27 m and the range-sensor rows start at 0.36 m, every 0.18 m.
+
+name: obstacle_course
+start_pose: [1.0, 4.0, 0.0]
+
+walls:                        # An 8 m by 6 m room.
+  - [0.0, 0.0, 8.0, 0.0]
+  - [8.0, 0.0, 8.0, 6.0]
+  - [8.0, 6.0, 0.0, 6.0]
+  - [0.0, 6.0, 0.0, 0.0]
+wall_height: 2.5
+wall_thickness: 0.1
+
+boxes:
+  # A chair whose legs stand at the corners of the seat. The lidar sees the legs.
+  - {name: chair_a_seat, centre: [2.5, 2.2], size: [0.42, 0.42], yaw: 0.0, z: [0.42, 0.46]}
+  - {name: chair_a_leg_1, centre: [2.32, 2.02], size: [0.03, 0.03], yaw: 0.0, z: [0.0, 0.42]}
+  - {name: chair_a_leg_2, centre: [2.68, 2.02], size: [0.03, 0.03], yaw: 0.0, z: [0.0, 0.42]}
+  - {name: chair_a_leg_3, centre: [2.32, 2.38], size: [0.03, 0.03], yaw: 0.0, z: [0.0, 0.42]}
+  - {name: chair_a_leg_4, centre: [2.68, 2.38], size: [0.03, 0.03], yaw: 0.0, z: [0.0, 0.42]}
+  # A chair whose seat overhangs its legs by 8 cm, between two rows of range sensors.
+  - {name: chair_b_seat, centre: [5, 2.2], size: [0.46, 0.46], yaw: 0.0, z: [0.43, 0.47]}
+  - {name: chair_b_leg_1, centre: [4.865, 2.065], size: [0.03, 0.03], yaw: 0.0, z: [0.0, 0.43]}
+  - {name: chair_b_leg_2, centre: [5.135, 2.065], size: [0.03, 0.03], yaw: 0.0, z: [0.0, 0.43]}
+  - {name: chair_b_leg_3, centre: [4.865, 2.335], size: [0.03, 0.03], yaw: 0.0, z: [0.0, 0.43]}
+  - {name: chair_b_leg_4, centre: [5.135, 2.335], size: [0.03, 0.03], yaw: 0.0, z: [0.0, 0.43]}
+  # A table whose top overhangs its legs by 7.5 cm. Only the range sensors see the edge.
+  - {name: table_top, centre: [4, 5], size: [1.2, 0.8], yaw: 0.0, z: [0.70, 0.74]}
+  - {name: table_leg_1, centre: [3.5, 4.7], size: [0.05, 0.05], yaw: 0.0, z: [0.0, 0.70]}
+  - {name: table_leg_2, centre: [4.5, 4.7], size: [0.05, 0.05], yaw: 0.0, z: [0.0, 0.70]}
+  - {name: table_leg_3, centre: [3.5, 5.3], size: [0.05, 0.05], yaw: 0.0, z: [0.0, 0.70]}
+  - {name: table_leg_4, centre: [4.5, 5.3], size: [0.05, 0.05], yaw: 0.0, z: [0.0, 0.70]}
+  # A cabinet against the east wall, with a drawer open 0.4 m above the lidar slice.
+  - {name: cabinet, centre: [7.8, 3], size: [0.4, 1.0], yaw: 0.0, z: [0.0, 0.90]}
+  - {name: open_drawer, centre: [7.4, 3], size: [0.4, 0.5], yaw: 0.0, z: [0.55, 0.70]}
+
+# Each approach: the point to drive at and the heading that meets its face square on.
+# The test also drives at 30 degrees to either side of that heading.
+approaches:                   # name: [x, y, heading]
+  wall: [4.0, 0.0, -1.5708]
+  chair_leg: [2.32, 2.02, 1.5708]
+  chair_seat: [5.0, 1.97, 1.5708]
+  table_edge: [4.0, 4.6, 1.5708]
+  open_drawer: [7.2, 3.0, 0.0]
+
+places:
+  start: [1.0, 4.0, 0.0]
+  open_floor: [5.5, 4.5, 0.0]

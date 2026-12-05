@@ -4,7 +4,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 from bb_sim import raycast
-from bb_sim.home import Home
+from bb_sim.home import footprint, Home, polygon_gap
 from bb_sim.sdf_export import to_sdf
 import numpy as np
 import pytest
@@ -58,3 +58,58 @@ def test_export_to_gazebo_world():
     top = sdf.find("world/model[@name='table_top']")
     assert top.find('pose').text.split()[2] == '0.7200'
     assert top.find('link/collision/geometry/box/size').text == '1.2000 0.8000 0.0400'
+
+
+COURSE = Home.load(Path(__file__).resolve().parents[1] / 'homes' / 'obstacle_course.yaml')
+FOV = math.radians(25.0)
+
+
+def test_cone3d_places_a_seat_between_two_rows_well_only_from_afar():
+    # Chair B's seat is at 0.43 to 0.47 m: between the rows at 0.36 and 0.54 m.
+    # From afar the spread beam meets the seat's edge; up close it misses the edge
+    # and meets the seat's underside or top well behind it.
+    seat_y = 2.2 - 0.23
+    for row_height in (0.36, 0.54):
+        far = raycast.cone3d((5.0, seat_y - 0.8), row_height, math.pi / 2, FOV,
+                             COURSE.prisms(), 1.2)
+        near = raycast.cone3d((5.0, seat_y - 0.15), row_height, math.pi / 2, FOV,
+                              COURSE.prisms(), 1.2)
+        assert far == pytest.approx(0.8, abs=0.05)
+        assert near > 0.15 + 0.1
+    # A flat cone at either row sees only the legs, 8 cm behind the seat's edge.
+    assert raycast.cone((5.0, seat_y - 0.8), math.pi / 2, FOV,
+                        COURSE.segments_at(0.36), 1.2) > 0.85
+
+
+def test_cone3d_sees_the_floor_and_a_table_underside():
+    flat = (np.zeros((0, 4)), np.zeros((0, 2)), np.zeros((0, 8)))
+    down = raycast.cone3d((0.0, 0.0), 0.1, 0.0, math.radians(40.0), flat, 2.0)
+    assert down == pytest.approx(0.1 / math.sin(math.radians(20.0)), rel=0.01)
+    # Under the table, looking up at the top from a sensor below it.
+    up = raycast.cast3d((4.0, 5.0), 0.36, [0.0], [math.radians(60.0)], COURSE.prisms(), 2.0)
+    assert up[0] == pytest.approx((0.70 - 0.36) / math.sin(math.radians(60.0)), rel=0.01)
+
+
+def test_clearance_and_standoff():
+    length, width = 0.56, 0.48
+    pose = COURSE.standoff((4.0, 0.0), -math.pi / 2, length, width, 0.6)
+    gap, nearest = COURSE.clearance(footprint(pose, length, width))
+    assert gap == pytest.approx(0.6, abs=0.01)
+    assert nearest == 'wall_0'
+    touching = (4.0, 0.27, -math.pi / 2)
+    assert COURSE.clearance(footprint(touching, length, width))[0] == 0.0
+    assert polygon_gap([(0, 0), (1, 0), (1, 1), (0, 1)], [(2, 0), (2, 1)]) == pytest.approx(1.0)
+
+
+def test_every_approach_starts_clear_and_meets_its_own_obstacle():
+    length, width = 0.56, 0.48
+    for name, (x, y, heading) in COURSE.approaches.items():
+        for offset in (0.0, math.radians(30.0), -math.radians(30.0)):
+            pose = COURSE.standoff((x, y), heading + offset, length, width, 0.6)
+            while COURSE.clearance(footprint(pose, length, width))[0] > 0.0:
+                pose = (pose[0] + 0.01 * math.cos(pose[2]),
+                        pose[1] + 0.01 * math.sin(pose[2]), pose[2])
+            hit = COURSE.clearance(footprint(pose, length, width))[1]
+            expected = {'chair_leg': 'chair_a', 'chair_seat': 'chair_b', 'table_edge': 'table',
+                        'open_drawer': 'open_drawer', 'wall': 'wall'}[name]
+            assert hit.startswith(expected), (name, offset, hit)

@@ -1,0 +1,45 @@
+# nav2_collision_monitor on the fixed base command chain:
+#   motion arbiter -> /act/cmd_vel/arbitrated -> collision monitor -> /act/cmd_vel/safe -> drive
+# motion_chain.launch.py fills the footprint polygon from robot.yaml, and drops the
+# range memory source on a body without the forward range sensors.
+collision_monitor:
+  ros__parameters:
+    base_frame_id: base_link
+    odom_frame_id: odom
+    cmd_vel_in_topic: /act/cmd_vel/arbitrated
+    cmd_vel_out_topic: /act/cmd_vel/safe
+    enable_stamped_cmd_vel: true   # Jazzy defaults to Twist; the whole chain is TwistStamped.
+    state_topic: /act/collision_state
+    transform_tolerance: 0.1
+    source_timeout: 0.5            # A silent source stops the base.
+    base_shift_correction: true
+    stop_pub_timeout: 0.5
+
+    # Slow down so the footprint, grown by a margin, never meets an obstacle within
+    # time_before_collision. Driving away from an obstacle stays at full speed.
+    polygons: [FootprintApproach]
+    FootprintApproach:
+      type: polygon
+      action_type: approach
+      points: '[[0.34, 0.30], [-0.34, 0.30], [-0.34, -0.30], [0.34, -0.30]]'  # from robot.yaml
+      time_before_collision: 1.2
+      simulation_time_step: 0.02
+      min_points: 4
+      visualize: true
+      polygon_pub_topic: /act/collision_footprint
+
+    observation_sources: [scan, range_memory]
+    scan:
+      type: scan
+      topic: /scan
+    range_memory:                  # The forward range sensors, remembered (bb_skills range_memory).
+      type: pointcloud
+      topic: /perceive/range_memory
+      min_height: 0.0
+      max_height: 2.0
+
+lifecycle_manager_collision:
+  ros__parameters:
+    node_names: [collision_monitor]
+    autostart: true
+    bond_timeout: 4.0

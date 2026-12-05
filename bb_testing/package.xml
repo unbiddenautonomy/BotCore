@@ -3,7 +3,7 @@
 <package format="3">
   <name>bb_testing</name>
   <version>0.1.0</version>
-  <description>Stub servers, a mock supervisor and the contract table, for tests only.</description>
+  <description>Stub servers, a mock safety bridge and the contract table, for tests only.</description>
   <maintainer email="unbiddenautonomy@users.noreply.github.com">unbiddenautonomy</maintainer>
   <license>Proprietary</license>
 

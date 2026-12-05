@@ -2,16 +2,19 @@
 Launch the mock robot: the whole stack's seams with no hardware.
 
 ros2_control runs every joint on mock_components/GenericSystem, bb_sim provides
-/scan and the range sensors from the simulated home, mock_supervisor provides
-the mode and motion enable, and stub_servers answers every action and service
-that has no real server yet. A real component replaces its stand-in here.
+/scan and the range sensors from the simulated home, mock_safety_bridge stands
+in for the safety controller, and stub_servers answers every action and service
+that has no real server yet. The supervisor, the teleop mapper and the base
+command chain (arbiter, range memory, collision monitor) are the real ones.
+A real component replaces its stand-in here.
 """
 import os
 import tempfile
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import xacro
@@ -56,7 +59,7 @@ def launch_setup(context):
     ).toxml()
     params = controller_params(robot, os.path.join(bringup, 'config', 'controllers.yaml'))
 
-    controllers = ['joint_state_broadcaster', 'diff_drive_controller']
+    controllers = ['joint_state_broadcaster']
     if lift == 'carriage':
         controllers.append('lift_controller')
     if arm != 'none':
@@ -73,18 +76,23 @@ def launch_setup(context):
             package='controller_manager',
             executable='ros2_control_node',
             parameters=[params],
-            remappings=[
-                ('~/robot_description', '/robot_description'),
-                # The collision monitor is the only publisher to the drive controller.
-                ('/diff_drive_controller/cmd_vel', '/act/cmd_vel/safe'),
-                ('/diff_drive_controller/odom', '/odom'),
-            ],
+            remappings=[('~/robot_description', '/robot_description')],
             output='screen',
         ),
         Node(
             package='controller_manager',
             executable='spawner',
             arguments=controllers,
+            output='screen',
+        ),
+        Node(
+            package='controller_manager',
+            executable='spawner',
+            arguments=[
+                'diff_drive_controller', '--controller-ros-args',
+                # The collision monitor is the only publisher to the drive controller.
+                '-r /diff_drive_controller/cmd_vel:=/act/cmd_vel/safe'
+                ' -r /diff_drive_controller/odom:=/odom'],
             output='screen',
         ),
         Node(
@@ -95,7 +103,12 @@ def launch_setup(context):
         ),
         Node(
             package='bb_testing',
-            executable='mock_supervisor',
+            executable='mock_safety_bridge',
+            output='screen',
+        ),
+        Node(
+            package='bb_safety',
+            executable='supervisor',
             parameters=[{'control': control}],
             output='screen',
         ),
@@ -104,6 +117,20 @@ def launch_setup(context):
             executable='arm_skills',
             parameters=[{'robot_yaml': robot_yaml}],
             output='screen',
+        ),
+        Node(
+            package='bb_teleop',
+            executable='teleop_mapper',
+            parameters=[{
+                'max_speed': float(robot['limits']['base_max_speed']),
+                'max_turn': float(robot['limits']['base_max_turn']),
+            }],
+            output='screen',
+        ),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(
+                get_package_share_directory('bb_skills'), 'launch', 'motion_chain.launch.py')),
+            launch_arguments={'robot_yaml': robot_yaml}.items(),
         ),
         Node(
             package='bb_testing',
@@ -128,6 +155,6 @@ def generate_launch_description():
             description='The simulated home.'),
         DeclareLaunchArgument(
             'control', default_value='manual', choices=['manual', 'auto'],
-            description='Control mode the mock supervisor starts in.'),
+            description='Control mode the supervisor starts in.'),
         OpaqueFunction(function=launch_setup),
     ])

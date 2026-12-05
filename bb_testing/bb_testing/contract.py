@@ -37,7 +37,7 @@ SERVICES = (
     Entry('/safety/declare_contact', 'DeclareContact', 'bb_safety', 'UNSUPPORTED'),
 )
 
-# Served for real by the supervisor, and by mock_supervisor until it exists.
+# Served by the supervisor in bb_safety.
 SET_CONTROL_MODE = '/plan/set_control_mode'
 
 # Topics with a custom or contract-fixed type. Standard driver topics keep
