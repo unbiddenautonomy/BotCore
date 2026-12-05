@@ -199,6 +199,29 @@ def write_grid(directory, name, data, info):
             'occupied_thresh': 0.65, 'free_thresh': 0.25}, stream)
 
 
+def costmap_image(grid_msg, robot, goal, scale=4):
+    """
+    Draw a Nav2 costmap as an RGB image.
+
+    Free is white, inflated grey, inscribed orange, lethal black and unknown pale blue,
+    with the robot's true pose in blue and the goal in red.
+    """
+    info = grid_msg.info
+    cost = np.array(grid_msg.data, dtype=np.int16).reshape(info.height, info.width)
+    image = np.full(cost.shape + (3,), 255, dtype=np.uint8)
+    shade = (255 - 2 * np.clip(cost, 0, 98)).astype(np.uint8)
+    image[...] = shade[..., None]
+    image[cost == 99] = (240, 150, 40)
+    image[cost == 100] = (0, 0, 0)
+    image[cost < 0] = (200, 220, 245)
+    for (x, y, _), colour in ((robot, (40, 90, 230)), (goal, (220, 40, 40))):
+        col = int((x - info.origin.position.x) / info.resolution)
+        row = int((y - info.origin.position.y) / info.resolution)
+        image[max(0, row - 2):row + 3, max(0, col - 2):col + 3] = colour
+    image = image[::-1]
+    return np.repeat(np.repeat(image, scale, axis=0), scale, axis=1)
+
+
 def robot_geometry():
     path = os.path.join(get_package_share_directory('bb_description'), 'config', 'robot.yaml')
     with open(path) as stream:
@@ -301,6 +324,9 @@ def localize_mode(node, home_path, out):
     run = Run(node, home.start_pose)
     if not run.wait_until_up():
         return {'error': 'the mock robot did not come up'}, ['the mock robot did not come up']
+    costmap = {}
+    node.create_subscription(
+        OccupancyGrid, '/global_costmap/costmap', lambda msg: costmap.update(last=msg), 1)
     client = ActionClient(node, GoToPlace, '/act/go_to_place')
     if not client.wait_for_server(timeout_sec=120.0):
         return {'error': 'no GoToPlace'}, ['GoToPlace did not come up']
@@ -337,6 +363,11 @@ def localize_mode(node, home_path, out):
         node.get_logger().info(f'visit {visits[-1]}')
         if code != 'SUCCESS':
             failures.append(f'GoToPlace {place}: {code} {visits[-1]["detail"]}')
+            if 'last' in costmap:
+                map_compare.write_png(
+                    os.path.join(out, f'costmap_{place}.png'), costmap_image(
+                        costmap['last'], map_compare.to_frame(home.start_pose, run.pose),
+                        map_compare.to_frame(home.start_pose, home.places[place])))
         elif miss > checks.get('max_miss', 0.25):
             failures.append(f'{place}: ended {miss:.2f} m from the place')
     result = {'home': home.name, 'visits': visits,

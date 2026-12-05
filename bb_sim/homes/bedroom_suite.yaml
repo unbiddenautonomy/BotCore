@@ -119,6 +119,9 @@ places:                          # name: [x, y, yaw]
   dressing: [5.8, 2.0, -1.5708]
   bathroom_door: [4.40, 1.95, 3.14159]
 
+# GoToPlace visits these in order in room_tour's localisation test.
+visits: [bed_side, tv, fridge, start]
+
 # Waypoints for the room_tour test, in order, from start_pose and back to it. The robot turns
 # on the spot at each one, so each has room to turn, and each leg is a straight line with
 # the footprint clear of every shape (bb_sim/test checks both). A waypoint marked back is
@@ -136,7 +139,7 @@ tour:
   - [2.9, 4.9]
   - [4.2, 4.75]
   - [6.7, 4.75]
-  - [4.37, 4.75]
-  - [4.37, 2.05]
-  - [4.37, 4.2, back]
+  - [4.385, 4.75]
+  - [4.385, 2.05]
+  - [4.385, 4.2, back]
   - [3.0, 5.6]

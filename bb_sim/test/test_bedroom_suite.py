@@ -3,7 +3,7 @@ import math
 from pathlib import Path
 
 from bb_sim import map_compare, map_export, tour
-from bb_sim.home import footprint, Home
+from bb_sim.home import footprint, Home, read_home
 import numpy as np
 import pytest
 import yaml
@@ -147,7 +147,7 @@ def test_clutter_extends_the_room_and_keeps_its_places_clear():
     clutter = Home.load(PATH.parent / 'bedroom_suite_clutter.yaml')
     assert len(clutter.boxes) > len(HOME.boxes)
     assert clutter.walls == HOME.walls and clutter.places == HOME.places
-    visits = yaml.safe_load((PATH.parent / 'bedroom_suite_clutter.yaml').read_text())['visits']
+    visits = read_home(PATH.parent / 'bedroom_suite_clutter.yaml')['visits']
     for name in visits:
         gap, nearest = clutter.clearance(footprint(clutter.places[name], LENGTH, WIDTH))
         assert gap >= GAP, f'{name} is {gap:.3f} m from {nearest}'
