@@ -27,6 +27,9 @@ slam_toolbox:
     min_laser_range: 0.0
     max_laser_range: 12.0
     minimum_time_interval: 0.2
+    # Without this slam_toolbox only checks distance travelled, so a robot turning in place
+    # (looking around a room) adds no scans after the first.
+    check_min_dist_and_heading_precisely: true
     transform_timeout: 0.2
     tf_buffer_duration: 30.0
     stack_size_to_use: 40000000
