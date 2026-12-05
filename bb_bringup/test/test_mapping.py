@@ -4,6 +4,7 @@ slam_toolbox builds a map of the simulated home from the mock robot's lidar.
 The robot turns on the spot as a skill would, in autonomous mode, so that slam_toolbox
 gets scans from several headings: a cell joins the map only once two scans agree.
 """
+import math
 import os
 import time
 import unittest
@@ -14,10 +15,11 @@ from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 import launch_testing.actions
-from nav_msgs.msg import OccupancyGrid
+from nav_msgs.msg import OccupancyGrid, Odometry
 import pytest
 import rclpy
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from sensor_msgs.msg import PointCloud2
 
 HOME = os.path.join(get_package_share_directory('bb_sim'), 'homes', 'obstacle_course.yaml')
 
@@ -44,8 +46,19 @@ class TestMapping(unittest.TestCase):
                          reliability=ReliabilityPolicy.RELIABLE)
         node.create_subscription(OccupancyGrid, '/map', maps.append, qos)
         turn = node.create_publisher(TwistStamped, '/act/cmd_vel/skill', 10)
+        yaws = []
+        node.create_subscription(
+            Odometry, '/odom', lambda msg: yaws.append(
+                2.0 * math.atan2(msg.pose.pose.orientation.z, msg.pose.pose.orientation.w)), 10)
+        memory = []
+        node.create_subscription(PointCloud2, '/perceive/range_memory', memory.append, 10)
         try:
-            end = time.monotonic() + 150.0
+            # The collision monitor holds the base still until the range memory runs.
+            end = time.monotonic() + 120.0
+            while time.monotonic() < end and not (memory and yaws):
+                rclpy.spin_once(node, timeout_sec=0.1)
+            self.assertTrue(memory and yaws, 'the mock robot did not come up')
+            end = time.monotonic() + 120.0
             next_send = time.monotonic()
             while time.monotonic() < end and not (
                     maps and sum(1 for v in maps[-1].data if v > 50) > 100):
@@ -57,10 +70,16 @@ class TestMapping(unittest.TestCase):
                     turn.publish(cmd)
                     next_send += 0.02
                 rclpy.spin_once(node, timeout_sec=0.01)
+            turned = sum(abs(math.remainder(b - a, 2.0 * math.pi))
+                         for a, b in zip(yaws, yaws[1:]))
+            self.assertGreater(turned, 1.0, 'the robot did not turn')
             self.assertTrue(maps, 'no map published')
             grid = maps[-1]
             occupied = sum(1 for v in grid.data if v > 50)
-            self.assertGreater(occupied, 100, 'the map shows almost no walls')
+            self.assertGreater(
+                occupied, 100,
+                f'the map shows almost no walls after turning {turned:.1f} rad '
+                f'({len(maps)} maps, {grid.info.width}x{grid.info.height} cells)')
             # The room is 8 m by 6 m: the map must span most of it.
             self.assertGreater(grid.info.width * grid.info.resolution, 6.0)
             self.assertGreater(grid.info.height * grid.info.resolution, 4.5)

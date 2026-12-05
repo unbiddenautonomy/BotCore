@@ -31,7 +31,7 @@ import launch_testing.actions
 from nav_msgs.msg import Odometry
 import pytest
 import rclpy
-from sensor_msgs.msg import JointState
+from sensor_msgs.msg import JointState, PointCloud2
 import yaml
 
 HOME = os.path.join(get_package_share_directory('bb_sim'), 'homes', 'obstacle_course.yaml')
@@ -70,8 +70,12 @@ class TestBaseDriving(unittest.TestCase):
         cls.pose = None
         cls.wheel_speed = None
         cls.odom_seen = False
+        cls.memory_seen = False
         cls.node.create_subscription(
             Odometry, '/odom', lambda _msg: setattr(cls, 'odom_seen', True), 10)
+        cls.node.create_subscription(
+            PointCloud2, '/perceive/range_memory',
+            lambda _msg: setattr(cls, 'memory_seen', True), 10)
         cls.node.create_subscription(PoseStamped, '/sim/pose', cls._on_pose, 10)
         cls.node.create_subscription(JointState, '/joint_states', cls._on_joints, 10)
         cls.teleop_pub = cls.node.create_publisher(TeleopIntent, '/hmi/teleop', 10)
@@ -113,6 +117,7 @@ class TestBaseDriving(unittest.TestCase):
             return
         end = time.monotonic() + START_TIMEOUT
         while (self.pose is None or self.wheel_speed is None or not self.odom_seen
+               or not self.memory_seen
                or self.node.count_publishers('/act/cmd_vel/safe') == 0):
             self.assertLess(time.monotonic(), end, 'the mock robot did not come up')
             rclpy.spin_once(self.node, timeout_sec=0.1)
