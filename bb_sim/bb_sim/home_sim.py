@@ -47,6 +47,10 @@ class HomeSim(Node):
         rate = self.declare_parameter('rate', 10.0).value
         points = self.declare_parameter('scan_points', 360).value
         publish_map_tf = self.declare_parameter('publish_map_tf', True).value
+        # Real lidars are good to a centimetre or so. Noise-free ranges put every hit on a
+        # wall in one row of cells, which slam_toolbox drops on the map's +x and +y edges.
+        self._range_noise = float(self.declare_parameter('range_noise', 0.0).value)
+        self._rng = np.random.default_rng()
 
         geometry = robot['geometry']
         self._lidar_x = geometry['lidar_x']
@@ -134,6 +138,8 @@ class HomeSim(Node):
         ranges = raycast.cast(
             compose(pose, self._lidar_x), self._scan_angles + pose[2],
             self._lidar_segments, LIDAR_MAX_RANGE)
+        if self._range_noise > 0.0:
+            ranges = ranges + self._rng.normal(0.0, self._range_noise, ranges.shape)
         scan.ranges = array('f', ranges.tolist())
         self._scan_pub.publish(scan)
 

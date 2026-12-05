@@ -1,0 +1,86 @@
+name: Simulated room tour
+
+# Drives the mock robot round a simulated home's tour with slam_toolbox mapping, then scores
+# the SLAM map against the home and uploads it (overlay.png shows both). Runs only when the
+# homes, the tour or the SLAM settings change, or by hand for any home with a tour.
+on:
+  pull_request:
+    paths:
+      - 'bb_sim/homes/**'
+      - 'bb_sim/bb_sim/room_tour.py'
+      - 'bb_sim/bb_sim/tour.py'
+      - 'bb_sim/bb_sim/map_compare.py'
+      - 'bb_sim/bb_sim/home_sim.py'
+      - 'bb_bringup/config/slam_toolbox.yaml'
+      - '.github/workflows/sim-room-tour.yml'
+  workflow_dispatch:
+    inputs:
+      home:
+        description: 'Home file in bb_sim/homes, with a tour'
+        default: 'bedroom_suite.yaml'
+
+concurrency:
+  group: sim-room-tour-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tour:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      ROS_AUTOMATIC_DISCOVERY_RANGE: LOCALHOST
+      DEBIAN_FRONTEND: noninteractive
+      HOME_FILE: ${{ inputs.home || 'bedroom_suite.yaml' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/botcore
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          rosdep update --rosdistro jazzy
+          rosdep install --from-paths src --ignore-src -y --rosdistro jazzy
+
+      - name: Build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --packages-up-to bb_bringup bb_sim --event-handlers console_cohesion+
+
+      - name: Drive the tour and map the home
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          home="$(ros2 pkg prefix bb_sim)/share/bb_sim/homes/$HOME_FILE"
+          # In its own process group, so that everything it started stops with it.
+          setsid ros2 launch bb_bringup mock_robot.launch.py home:="$home" slam:=true \
+            control:=auto lidar_noise:=0.01 > launch.log 2>&1 &
+          launch=$!
+          status=0
+          timeout 1200 ros2 run bb_sim room_tour "$home" tour || status=$?
+          kill -INT -- -$launch 2>/dev/null || true
+          sleep 10
+          kill -KILL -- -$launch 2>/dev/null || true
+          # The overlay as base64 between markers, to view it from the log alone.
+          if [ -f tour/overlay.png ]; then
+            echo "OVERLAY_PNG_BASE64_BEGIN"; base64 -w0 tour/overlay.png; echo
+            echo "OVERLAY_PNG_BASE64_END"
+          fi
+          exit $status
+
+      - name: Upload the map
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-tour-map
+          path: |
+            tour/
+            launch.log
+          if-no-files-found: warn
