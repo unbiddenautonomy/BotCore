@@ -19,6 +19,12 @@ from launch_ros.actions import Node
 import yaml
 
 
+class NoAliasDumper(yaml.SafeDumper):
+
+    def ignore_aliases(self, data):
+        return True
+
+
 def footprint(geometry):
     half_x, half_y = geometry['footprint_length'] / 2.0, geometry['footprint_width'] / 2.0
     corners = ((half_x, half_y), (-half_x, half_y), (-half_x, -half_y), (half_x, -half_y))
@@ -38,7 +44,7 @@ def nav2_params(robot, map_yaml, mask_yaml, bt_xml, template):
         costmap = params[name][name]['ros__parameters']
         costmap['footprint'] = footprint(robot['geometry'])
         if topics:
-            costmap['range_layer']['topics'] = topics
+            costmap['range_layer']['topics'] = list(topics)
         else:
             costmap['plugins'].remove('range_layer')
             del costmap['range_layer']
@@ -47,7 +53,7 @@ def nav2_params(robot, map_yaml, mask_yaml, bt_xml, template):
     params['bt_navigator']['ros__parameters']['default_nav_to_pose_bt_xml'] = bt_xml
     handle, path = tempfile.mkstemp(prefix='bb_nav2_', suffix='.yaml')
     with os.fdopen(handle, 'w') as stream:
-        yaml.safe_dump(params, stream)
+        yaml.dump(params, stream, Dumper=NoAliasDumper)  # rcl rejects YAML aliases.
     return path
 
 

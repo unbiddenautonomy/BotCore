@@ -55,6 +55,7 @@ def double_parameter(name, value):
 class TestNavigation(unittest.TestCase):
 
     nav_up = False
+    nav_failed = False
 
     @classmethod
     def setUpClass(cls):
@@ -79,6 +80,8 @@ class TestNavigation(unittest.TestCase):
     def setUp(self):
         if TestNavigation.nav_up:
             return
+        self.assertFalse(TestNavigation.nav_failed, 'Nav2 did not come up')
+        TestNavigation.nav_failed = True  # Until shown otherwise, so later tests fail fast.
         self.assertTrue(self.client.wait_for_server(timeout_sec=START_TIMEOUT))
         end = time.monotonic() + START_TIMEOUT
         while True:  # GoToPlace answers UNSUPPORTED until Nav2 is up.
@@ -89,6 +92,7 @@ class TestNavigation(unittest.TestCase):
         self.assertEqual(result.code, SkillCode.NOT_FOUND, result.detail)
         self.spin_for(5.0)  # Let the costmaps fill.
         TestNavigation.nav_up = True
+        TestNavigation.nav_failed = False
 
     # Helpers
 
