@@ -10,14 +10,14 @@ It is one ROS 2 Jazzy workspace on Ubuntu 24.04.
 |---|---|---|
 | `bb_interfaces` | Every custom message, service and action | 9 messages, 5 services, 12 actions |
 | `bb_description` | Robot description with `arm:=` and `lift:=` arguments, the capability flags, `robot.yaml` | First build, with a placeholder arm |
-| `bb_bringup` | Launch files, `slots.yaml`, controller config, the mock robot for CI | Mock robot |
-| `bb_sim` | The simulated home and the light sensor simulator | Sample home, lidar and range sensors |
-| `bb_testing` | Stub servers, the mock supervisor and the contract table, for tests only | Complete |
+| `bb_bringup` | Launch files, `slots.yaml`, controller, Nav2 and slam_toolbox config, the mock robot for CI | Mock robot, navigation, mapping |
+| `bb_sim` | The simulated home and the light sensor simulator | Sample home, obstacle course, lidar, 3D range-sensor cones, map export |
+| `bb_testing` | Stub servers, the mock safety bridge and the contract table, for tests only | Complete |
 | `bb_hardware` | ros2_control plugins: base, arm with gripper, lift | Empty |
-| `bb_safety` | Safety bridge, contact monitor, supervisor, session recorder | Empty |
-| `bb_teleop` | Hand input adapters, teleop mapper | Empty |
-| `bb_skills` | Skill servers, motion arbiter, collision monitor config | Empty |
-| `bb_perception` | Object finder, grasp planner, fixture finder, people detector, world memory | Empty |
+| `bb_safety` | Safety bridge, contact monitor, supervisor, session recorder | Supervisor |
+| `bb_teleop` | Hand input adapters, teleop mapper | Teleop mapper, game-controller adapter |
+| `bb_skills` | Skill servers, motion arbiter, collision monitor config | Arbiter, range memory, collision monitor, GoToPlace |
+| `bb_perception` | Object finder, grasp planner, fixture finder, people detector, world memory | Place memory |
 | `bb_hmi` | HMI hub, phone page, mode light, glove screen plugin | Empty |
 | `firmware/safety`, `firmware/glove` | Microcontroller firmware | Empty |
 
@@ -40,11 +40,27 @@ colcon test --executor sequential && colcon test-result --verbose
 ros2 launch bb_bringup mock_robot.launch.py
 ```
 
-This starts every seam of the stack with no hardware: ros2_control on mock hardware, a simulated lidar and range-sensor grid in the sample home, a mock supervisor, and a stub for every action and service that is not written yet. To drive it by hand, publish to the end of the command chain:
+This starts every seam of the stack with no hardware: ros2_control on mock hardware, a simulated lidar and range-sensor grid in the sample home, the supervisor with a mock safety bridge, the base command chain with its collision monitor, and a stub for every action and service that is not written yet. Add `nav:=true` for Nav2 and GoToPlace, or `slam:=true` to map the simulated home with slam_toolbox.
+
+To drive it, plug in a game controller and run `ros2 launch bb_teleop game_controller.launch.py`, then hold the left shoulder button. Or, in autonomous mode, publish as a skill would; the collision monitor still stops the base short of obstacles:
 
 ```bash
-ros2 topic pub -r 20 /act/cmd_vel/safe geometry_msgs/msg/TwistStamped "{twist: {linear: {x: 0.1}}}"
+ros2 launch bb_bringup mock_robot.launch.py control:=auto
+ros2 topic pub -r 20 /act/cmd_vel/skill geometry_msgs/msg/TwistStamped "{twist: {linear: {x: 0.1}}}"
 ```
+
+Nothing but the collision monitor may publish `/act/cmd_vel/safe`.
+
+## Map the home and drive to places
+
+```bash
+ros2 launch bb_bringup mapping.launch.py          # drive round, then save as its doc string says
+ros2 launch bb_bringup localization.launch.py posegraph:=$HOME/bhidu_maps/home
+ros2 launch bb_bringup navigation.launch.py map:=$HOME/bhidu_maps/home.yaml keepout_mask:=$HOME/bhidu_maps/keepout.yaml
+ros2 action send_goal /act/go_to_place bb_interfaces/action/GoToPlace "{place: kitchen}"
+```
+
+A keep-out mask is a map image whose black cells the base must never enter, such as the top of a stair. `ros2 run bb_sim map_export` writes a map and a mask from a home file.
 
 ## Two files per build
 

@@ -11,6 +11,7 @@
 
   <exec_depend>bb_description</exec_depend>
   <exec_depend>bb_interfaces</exec_depend>
+  <exec_depend>bb_perception</exec_depend>
   <exec_depend>bb_safety</exec_depend>
   <exec_depend>bb_sim</exec_depend>
   <exec_depend>bb_skills</exec_depend>
@@ -22,6 +23,15 @@
   <exec_depend>joint_trajectory_controller</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>nav2_bt_navigator</exec_depend>
+  <exec_depend>nav2_controller</exec_depend>
+  <exec_depend>nav2_costmap_2d</exec_depend>
+  <exec_depend>nav2_lifecycle_manager</exec_depend>
+  <exec_depend>nav2_map_server</exec_depend>
+  <exec_depend>nav2_planner</exec_depend>
+  <exec_depend>nav2_regulated_pure_pursuit_controller</exec_depend>
+  <exec_depend>nav2_navfn_planner</exec_depend>
+  <exec_depend>slam_toolbox</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>ros2_control</exec_depend>

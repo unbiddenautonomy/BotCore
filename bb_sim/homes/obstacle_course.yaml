@@ -49,6 +49,14 @@ approaches:                   # name: [x, y, heading]
   table_edge: [4.0, 4.6, 1.5708]
   open_drawer: [7.2, 3.0, 0.0]
 
-places:
+# Floor the base must never drive onto, such as the top of a stair. Nav2's keep-out
+# filter plans round these. Polygons are [[x, y], ...] in the map frame.
+keepout:
+  - name: stair_top
+    polygon: [[0.1, 5.1], [1.6, 5.1], [1.6, 5.9], [0.1, 5.9]]
+
+places:                       # name: [x, y, yaw]
   start: [1.0, 4.0, 0.0]
   open_floor: [5.5, 4.5, 0.0]
+  mid_floor: [2.6, 3.4, 0.0]
+  stair_landing: [0.8, 5.5, 0.0]   # Inside the keep-out zone: GoToPlace must refuse it.

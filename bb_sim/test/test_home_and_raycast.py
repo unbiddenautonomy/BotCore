@@ -3,11 +3,12 @@ import math
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
-from bb_sim import raycast
+from bb_sim import map_export, raycast
 from bb_sim.home import footprint, Home, polygon_gap
 from bb_sim.sdf_export import to_sdf
 import numpy as np
 import pytest
+import yaml
 
 HOME = Home.load(Path(__file__).resolve().parents[1] / 'homes' / 'sample_home.yaml')
 LIDAR_HEIGHT = 0.27
@@ -113,3 +114,23 @@ def test_every_approach_starts_clear_and_meets_its_own_obstacle():
             expected = {'chair_leg': 'chair_a', 'chair_seat': 'chair_b', 'table_edge': 'table',
                         'open_drawer': 'open_drawer', 'wall': 'wall'}[name]
             assert hit.startswith(expected), (name, offset, hit)
+
+
+def test_map_export_marks_walls_legs_and_keepout(tmp_path):
+    grid = map_export.occupancy(COURSE, LIDAR_HEIGHT)
+    origin_x, origin_y, width, height = map_export.grid_frame(COURSE)
+
+    def cell(x, y):
+        return grid[int((y - origin_y) / 0.05), int((x - origin_x) / 0.05)]
+    assert cell(4.0, 0.0) and cell(7.6, 3.0) and cell(3.5, 4.7)  # wall, cabinet, table leg
+    assert not cell(4.0, 5.0)  # the table top is above the lidar slice
+    assert not cell(2.6, 3.4)
+    mask = map_export.keepout_mask(COURSE)
+    assert mask[int((5.5 - origin_y) / 0.05), int((0.8 - origin_x) / 0.05)]
+    assert not mask[int((4.0 - origin_y) / 0.05), int((1.0 - origin_x) / 0.05)]
+    map_yaml, mask_yaml = map_export.export(COURSE, str(tmp_path), LIDAR_HEIGHT)
+    with open(map_yaml) as stream:
+        meta = yaml.safe_load(stream)
+    assert meta['origin'][:2] == [origin_x, origin_y]
+    header = (tmp_path / 'map.pgm').read_bytes()[:20].split(b'\n')
+    assert header[0] == b'P5' and header[1] == f'{width} {height}'.encode()

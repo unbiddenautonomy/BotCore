@@ -7,6 +7,7 @@ find_package(bb_interfaces REQUIRED)
 
 ament_python_install_package(${PROJECT_NAME})
 install(PROGRAMS
+  scripts/go_to_place
   scripts/motion_arbiter
   scripts/range_memory
   DESTINATION lib/${PROJECT_NAME})
@@ -16,6 +17,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   find_package(launch_testing_ament_cmake REQUIRED)
   ament_add_pytest_test(test_arbiter_logic test/test_arbiter_logic.py
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR})
+  ament_add_pytest_test(test_go_to_place_logic test/test_go_to_place_logic.py
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR})
   ament_add_pytest_test(test_range_memory_logic test/test_range_memory_logic.py
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR})

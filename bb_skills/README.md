@@ -36,3 +36,9 @@ The range sensors are rows of 25° cones 0.18 m apart. A shape between two rows,
 ### Collision monitor
 
 The `approach` zone is the footprint grown by 6 cm. The base slows so that the zone never meets an obstacle within 1.2 s, which brings it to rest about 6 cm short, and it can always drive away. A silent source (`/scan` or `/perceive/range_memory`) for 0.5 s stops it.
+
+### GoToPlace
+
+`go_to_place` looks the place up with GetPlace, then sends Nav2 a NavigateToPose goal. When motion enable drops it cancels the Nav2 goal and the base holds. When enable returns it sends the goal again, and Nav2 plans from where the base is. After 30 s without enable it returns SAFETY_STOP. It returns UNREACHABLE when Nav2 finds no path, as for a place in a keep-out zone, BLOCKED when Nav2 cannot follow its path, and UNSUPPORTED when Nav2 is not running. `bb_bringup/test/test_navigation.py` checks each of these except BLOCKED and TIMEOUT.
+
+The place's `height_preset` is not acted on yet. The task executive can call SetHeight after arriving.

@@ -18,6 +18,10 @@ class Home:
         self.places = {
             name: tuple(float(v) for v in pose)
             for name, pose in data.get('places', {}).items()}
+        self.keepout = [
+            {'name': zone.get('name', f'zone_{i}'),
+             'polygon': [tuple(float(v) for v in point) for point in zone['polygon']]}
+            for i, zone in enumerate(data.get('keepout', []))]
         self.approaches = {
             name: tuple(float(v) for v in pose)
             for name, pose in data.get('approaches', {}).items()}
