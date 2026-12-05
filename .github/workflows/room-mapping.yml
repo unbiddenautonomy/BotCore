@@ -1,0 +1,60 @@
+name: Room mapping packages
+
+# Builds the source-only lidar driver and laser odometry that room_mapping.launch.py needs,
+# and starts the launch without a lidar. Runs only when those files change, or by hand.
+on:
+  pull_request:
+    paths:
+      - 'tools/room_mapping.repos'
+      - 'bb_bringup/launch/room_mapping.launch.py'
+      - '.github/workflows/room-mapping.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: room-mapping-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      ROS_AUTOMATIC_DISCOVERY_RANGE: LOCALHOST
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/botcore
+
+      - name: Import and install dependencies
+        run: |
+          apt-get update
+          apt-get install -y python3-vcstool
+          vcs import src < src/botcore/tools/room_mapping.repos
+          rosdep update --rosdistro jazzy
+          # rf2o lists cmake_modules, which Jazzy no longer has; Eigen comes in through rosdep.
+          rosdep install --from-paths src --ignore-src -y --rosdistro jazzy --skip-keys cmake_modules
+
+      - name: Build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --packages-up-to bb_bringup sllidar_ros2 rf2o_laser_odometry \
+            --event-handlers console_cohesion+
+
+      - name: Start the launch without a lidar
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          timeout --signal=INT 20 ros2 launch bb_bringup room_mapping.launch.py \
+            serial_port:=/dev/null 2>&1 | tee launch.log || true
+          for name in sllidar_node rf2o_laser_odometry_node static_transform_publisher async_slam_toolbox_node; do
+            grep -q "\[$name-[0-9]*\]: process started" launch.log || { echo "$name did not start"; exit 1; }
+          done
+          if grep -q "executable '.*' not found" launch.log; then exit 1; fi

@@ -1,0 +1,11 @@
+# Source packages for mapping a room with only the lidar (bb_bringup room_mapping.launch.py).
+# Neither is released for Jazzy. Import next to botcore:  vcs import src < src/botcore/tools/room_mapping.repos
+repositories:
+  sllidar_ros2:
+    type: git
+    url: https://github.com/Slamtec/sllidar_ros2.git
+    version: main
+  rf2o_laser_odometry:
+    type: git
+    url: https://github.com/MAPIRlab/rf2o_laser_odometry.git
+    version: ros2

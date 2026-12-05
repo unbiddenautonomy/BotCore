@@ -15,6 +15,7 @@
   <exec_depend>bb_safety</exec_depend>
   <exec_depend>bb_sim</exec_depend>
   <exec_depend>bb_skills</exec_depend>
+  <exec_depend>bb_hardware</exec_depend>
   <exec_depend>bb_teleop</exec_depend>
   <exec_depend>bb_testing</exec_depend>
   <exec_depend>controller_manager</exec_depend>

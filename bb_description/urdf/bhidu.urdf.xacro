@@ -178,10 +178,21 @@
     </joint>
   </xacro:macro>
 
+  <!-- One <param> per base_drive entry in robot.yaml. -->
+  <xacro:macro name="base_drive_params" params="items">
+    <xacro:if value="${items}">
+      <param name="${items[0][0]}">${str(items[0][1]).lower() if str(items[0][1]) in ('True', 'False') else items[0][1]}</param>
+      <xacro:base_drive_params items="${items[1:]}"/>
+    </xacro:if>
+  </xacro:macro>
+
   <ros2_control name="bb_base" type="system">
     <hardware>
       <plugin>${mock_plugin if mock else cfg['hardware']['base']}</plugin>
       <xacro:if value="${mock}"><param name="calculate_dynamics">true</param></xacro:if>
+      <xacro:unless value="${mock}">
+        <xacro:base_drive_params items="${list(cfg['base_drive'].items())}"/>
+      </xacro:unless>
     </hardware>
     <joint name="left_wheel_joint">
       <command_interface name="velocity"/>

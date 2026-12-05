@@ -109,7 +109,13 @@ class TestFloorReachPlan(unittest.TestCase):
             JointConstraint(joint_name=name, position=float(value), tolerance_above=0.01,
                             tolerance_below=0.01, weight=1.0)
             for name, value in goal.items()])]
-        response = self.call(self.plan, request).motion_plan_response
+        # OMPL samples at random. Now and then a path that passed OMPL's own collision checks
+        # fails move_group's denser ValidateSolution check after time parameterisation
+        # (INVALID_MOTION_PLAN), so plan again a couple of times, as a skill would.
+        for _ in range(3):
+            response = self.call(self.plan, request).motion_plan_response
+            if response.error_code.val != MoveItErrorCodes.INVALID_MOTION_PLAN:
+                break
         self.assertEqual(response.error_code.val, MoveItErrorCodes.SUCCESS)
         self.assertGreater(len(response.trajectory.joint_trajectory.points), 1)
 

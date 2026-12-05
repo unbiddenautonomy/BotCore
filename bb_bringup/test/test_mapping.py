@@ -1,7 +1,7 @@
 """
 slam_toolbox builds a map of the simulated home from the mock robot's lidar.
 
-The robot drives forward and then turns on the spot as a skill would, in autonomous mode,
+The robot drives out, turns round and drives back as a skill would, in autonomous mode,
 so that slam_toolbox gets scans from several poses: a cell joins the map only once more
 than two scans have passed through it.
 """
@@ -62,27 +62,45 @@ class TestMapping(unittest.TestCase):
                 rclpy.spin_once(node, timeout_sec=0.1)
             self.assertTrue(memory and poses, 'the mock robot did not come up')
             end = time.monotonic() + 120.0
-            start = next_send = time.monotonic()
-            while time.monotonic() < end and not (
-                    maps and sum(1 for v in maps[-1].data if v > 50) > 100):
+            # Drive 1.2 m forward over open floor, turn round, and drive 1 m back. slam_toolbox
+            # adds a scan for each 0.2 m travelled; it adds none while the robot only turns.
+            phase, mark = 'out', poses[-1].position
+            next_send = time.monotonic()
+            while time.monotonic() < end and phase != 'done':
+                here = poses[-1]
+                gone = math.hypot(here.position.x - mark.x, here.position.y - mark.y)
+                yaw = 2.0 * math.atan2(here.orientation.z, here.orientation.w)
+                if phase == 'out' and gone > 1.2:
+                    phase, last_yaw, turned_now = 'turn', yaw, 0.0
+                elif phase == 'turn':
+                    turned_now += abs(math.remainder(yaw - last_yaw, 2.0 * math.pi))
+                    last_yaw = yaw
+                    if turned_now > math.pi:
+                        phase, mark = 'back', here.position
+                elif phase == 'back' and gone > 1.0:
+                    phase = 'done'
                 if time.monotonic() >= next_send:
                     cmd = TwistStamped()
                     cmd.header.stamp = node.get_clock().now().to_msg()
                     cmd.header.frame_id = 'base_link'
-                    # About 0.9 m forward over open floor, then turn on the spot.
-                    if time.monotonic() - start < 6.0:
+                    if phase in ('out', 'back'):
                         cmd.twist.linear.x = 0.15
-                    else:
+                    elif phase == 'turn':
                         cmd.twist.angular.z = 0.4
                     turn.publish(cmd)
                     next_send += 0.02
                 rclpy.spin_once(node, timeout_sec=0.01)
+            # Give slam_toolbox time to publish a map with the last scans.
+            settle = time.monotonic() + 10.0
+            while time.monotonic() < settle and not (
+                    maps and sum(1 for v in maps[-1].data if v > 50) > 100):
+                rclpy.spin_once(node, timeout_sec=0.1)
             yaws = [2.0 * math.atan2(p.orientation.z, p.orientation.w) for p in poses]
             turned = sum(abs(math.remainder(b - a, 2.0 * math.pi))
                          for a, b in zip(yaws, yaws[1:]))
-            moved = math.hypot(poses[-1].position.x - poses[0].position.x,
-                               poses[-1].position.y - poses[0].position.y)
-            self.assertGreater(moved + turned, 0.3, 'the robot did not move')
+            moved = sum(math.hypot(b.position.x - a.position.x, b.position.y - a.position.y)
+                        for a, b in zip(poses, poses[1:]))
+            self.assertEqual(phase, 'done', f'the robot stopped short, in phase {phase}')
             self.assertTrue(maps, 'no map published')
             grid = maps[-1]
             occupied = sum(1 for v in grid.data if v > 50)

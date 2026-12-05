@@ -66,3 +66,15 @@ def test_mock_switches_every_plugin():
         plugins = [p.text for p in robot.findall('ros2_control/hardware/plugin')]
         assert len(plugins) == 3
         assert all((p == 'mock_components/GenericSystem') == expect for p in plugins)
+
+
+def test_real_base_gets_its_drive_settings():
+    """With mock:=false the base plugin gets every base_drive entry of robot.yaml."""
+    cfg = yaml.safe_load(ROBOT_YAML.read_text())['base_drive']
+    robot = build('so101', 'carriage', 'false')
+    base = robot.find("ros2_control[@name='bb_base']/hardware")
+    params = {p.get('name'): p.text for p in base.findall('param')}
+    expected = {k: str(v).lower() if isinstance(v, bool) else str(v) for k, v in cfg.items()}
+    assert params == expected
+    mock = build('so101', 'carriage', 'true').find("ros2_control[@name='bb_base']/hardware")
+    assert [p.get('name') for p in mock.findall('param')] == ['calculate_dynamics']

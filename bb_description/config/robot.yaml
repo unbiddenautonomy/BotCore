@@ -20,6 +20,21 @@ hardware:
   arm: bb_hardware/FeetechArm
   lift: bb_hardware/CarriageLift
 
+# Settings for the base plugin (bb_hardware/Rmcs2303Base), passed to it as hardware parameters.
+# The register map and these numbers are confirmed on the bench in phase 2.
+base_drive:
+  serial_port: /dev/ttyUSB0
+  baud: 9600                # The RMCS-2303's Modbus line. PLACEHOLDER
+  left_slave_id: 7          # PLACEHOLDER
+  right_slave_id: 8         # PLACEHOLDER
+  left_reversed: false
+  right_reversed: true      # Mounted mirrored. PLACEHOLDER
+  speed_units_per_rad_s: 9.5493  # Assumes the speed register is in output-shaft rpm. PLACEHOLDER
+  counts_per_rev: 2000      # Encoder counts per wheel turn. PLACEHOLDER
+  command_timeout: 0.15     # s without a command before the wheels get zero speed.
+  reply_timeout: 0.05       # s to wait for a drive's reply.
+  max_failures: 5           # Failed transactions in a row before the base reports an error.
+
 limits:
   base_max_speed: 0.15      # m/s. The cap for any build without a head depth camera.
   base_max_turn: 0.6        # rad/s. PLACEHOLDER
