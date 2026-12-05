@@ -1,0 +1,7 @@
+<library path="bb_hardware">
+  <class name="bb_hardware/Rmcs2303Base"
+         type="bb_hardware::Rmcs2303Base"
+         base_class_type="hardware_interface::SystemInterface">
+    <description>Two-wheel base on two Rhino RMCS-2303 drives, Modbus ASCII on one serial line.</description>
+  </class>
+</library>
