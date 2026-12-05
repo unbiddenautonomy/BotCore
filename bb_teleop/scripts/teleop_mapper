@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+from bb_teleop.teleop_mapper import main
+
+main()

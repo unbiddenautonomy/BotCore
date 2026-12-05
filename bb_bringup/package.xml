@@ -11,7 +11,10 @@
 
   <exec_depend>bb_description</exec_depend>
   <exec_depend>bb_interfaces</exec_depend>
+  <exec_depend>bb_safety</exec_depend>
   <exec_depend>bb_sim</exec_depend>
+  <exec_depend>bb_skills</exec_depend>
+  <exec_depend>bb_teleop</exec_depend>
   <exec_depend>bb_testing</exec_depend>
   <exec_depend>controller_manager</exec_depend>
   <exec_depend>diff_drive_controller</exec_depend>

@@ -14,13 +14,13 @@ setup(
     zip_safe=True,
     maintainer='unbiddenautonomy',
     maintainer_email='unbiddenautonomy@users.noreply.github.com',
-    description='Stub servers, a mock supervisor and the contract table, for tests only.',
+    description='Stub servers, a mock safety bridge and the contract table, for tests only.',
     license='Proprietary',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
             'stub_servers = bb_testing.stub_servers:main',
-            'mock_supervisor = bb_testing.mock_supervisor:main',
+            'mock_safety_bridge = bb_testing.mock_safety_bridge:main',
         ],
     },
 )

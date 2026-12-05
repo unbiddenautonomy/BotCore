@@ -1,0 +1,13 @@
+# Button and axis numbers for the game-controller adapter. These suit an Xbox-style
+# pad on Linux; check yours with `ros2 topic echo /joy` and change them here.
+joy_adapter:
+  ros__parameters:
+    deadman_button: 4   # Left shoulder: hold it to drive, let go to stop.
+    forward_axis: 1     # Left stick up and down.
+    turn_axis: 3        # Right stick left and right.
+    joy_timeout: 0.1
+
+joy_node:
+  ros__parameters:
+    deadzone: 0.05
+    autorepeat_rate: 50.0  # Keeps /joy flowing while a stick is held still.

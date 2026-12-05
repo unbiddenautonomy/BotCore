@@ -2,7 +2,7 @@
 
 Skill action servers, the motion arbiter, and the collision monitor configuration.
 
-Empty for now. `bb_testing/stub_servers` answers UNSUPPORTED for every skill.
+`bb_testing/stub_servers` answers UNSUPPORTED for every skill not yet written.
 
 | Skill | Name | Arrives with |
 |---|---|---|
@@ -22,3 +22,17 @@ The base command chain is fixed, and each topic has exactly one publisher:
 ```
 
 The arbiter's priority is teleop, then skill, then Nav2, and it outputs zero when motion enable is false or silent.
+
+`launch/motion_chain.launch.py` starts the chain below the command sources: the motion arbiter, the range memory and the collision monitor (`config/collision_monitor.yaml`), with the footprint from `robot.yaml`.
+
+### Motion arbiter
+
+`motion_arbiter` replaces `twist_mux`. `twist_mux`'s lock does fail closed on silence (a lock whose topic times out counts as locked), but a locked `twist_mux` publishes nothing rather than zero, and its lock means stop where motion enable means go. The arbiter sends at 50 Hz, and its output is zero within 0.2 s of motion enable going false or silent.
+
+### Range memory
+
+The range sensors are rows of 25° cones 0.18 m apart. A shape between two rows, such as a chair seat, is seen by the spread beam from about 0.4 m away, and lost as the base nears it: up close the beam passes under or over the edge and meets the seat's underside well behind it. `range_memory` keeps each sighting in the `odom` frame until the same row looks through that spot from beyond 0.4 m, until it is 3 m behind, or for 60 s, and publishes it as a point cloud for the collision monitor. Without it, the sim drives the base into the seat of a chair whose legs are set back.
+
+### Collision monitor
+
+The `approach` zone is the footprint grown by 6 cm. The base slows so that the zone never meets an obstacle within 1.2 s, which brings it to rest about 6 cm short, and it can always drive away. A silent source (`/scan` or `/perceive/range_memory`) for 0.5 s stops it.

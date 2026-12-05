@@ -64,9 +64,15 @@ class TestMockRobot(unittest.TestCase):
                 ('mode', Mode, contract.TOPIC_MODE, latched)):
             cls.node.create_subscription(
                 msg_type, topic, lambda msg, key=key: cls.last.__setitem__(key, msg), qos)
-        cls.cmd_pub = cls.node.create_publisher(TwistStamped, contract.TOPIC_CMD_SAFE, 10)
+        # Drive as a skill would: through the arbiter and the collision monitor.
+        cls.cmd_pub = cls.node.create_publisher(TwistStamped, contract.TOPIC_CMD_SKILL, 10)
         cls.teleop_pub = cls.node.create_publisher(TeleopIntent, contract.TOPIC_TELEOP, 10)
         cls.set_mode = cls.node.create_client(SetControlMode, contract.SET_CONTROL_MODE)
+
+        # Wait for the collision monitor, the last link to the wheels, to come up.
+        end = time.monotonic() + START_TIMEOUT
+        while cls.node.count_publishers(contract.TOPIC_CMD_SAFE) == 0 and time.monotonic() < end:
+            rclpy.spin_once(cls.node, timeout_sec=0.1)
 
     @classmethod
     def tearDownClass(cls):
@@ -91,6 +97,8 @@ class TestMockRobot(unittest.TestCase):
         return self.last[key]
 
     def drive(self, speed, seconds):
+        self.set_control(Mode.CONTROL_AUTO)  # Skill commands move the base only in auto.
+
         def send():
             cmd = TwistStamped()
             cmd.header.stamp = self.node.get_clock().now().to_msg()
