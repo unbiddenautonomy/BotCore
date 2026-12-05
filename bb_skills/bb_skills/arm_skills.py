@@ -254,14 +254,18 @@ class ArmSkills(Node):
         trajectory.points = [JointTrajectoryPoint(
             positions=list(target), velocities=[0.0] * len(joints),
             time_from_start=duration_msg(seconds))]
-        future = client.send_goal_async(FollowJointTrajectory.Goal(trajectory=trajectory))
+        # A controller that is still being activated refuses goals for a moment, so a
+        # refusal is retried until controller_timeout runs out.
         end = time.monotonic() + self.server_timeout
-        while not future.done() and time.monotonic() < end:
-            time.sleep(0.01)
-        if not future.done() or not future.result().accepted:
-            return None
-        handle = future.result()
-        return handle, handle.get_result_async()
+        while time.monotonic() < end:
+            future = client.send_goal_async(FollowJointTrajectory.Goal(trajectory=trajectory))
+            while not future.done() and time.monotonic() < end:
+                time.sleep(0.01)
+            if future.done() and future.result().accepted:
+                handle = future.result()
+                return handle, handle.get_result_async()
+            time.sleep(0.2)
+        return None
 
     def _cancel(self, controller_goal):
         """Cancel a running controller goal; the controller then holds its position."""
