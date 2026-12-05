@@ -76,7 +76,7 @@ class Tour:
     def drive(self):
         """Visit every waypoint. Return the indices of those skipped."""
         skipped = []
-        for index, target in enumerate(self.waypoints):
+        for index, (*target, reverse) in enumerate(self.waypoints):
             best, best_at = math.inf, time.monotonic()
             next_send = time.monotonic()
             while True:
@@ -86,20 +86,20 @@ class Tour:
                     break
                 now = time.monotonic()
                 # Progress is getting closer, or turning towards the waypoint on the spot.
+                facing = self.pose[2] + (math.pi if reverse else 0.0)
                 progress = distance + 0.2 * abs(tour.wrap(
-                    math.atan2(target[1] - self.pose[1], target[0] - self.pose[0]) -
-                    self.pose[2]))
+                    math.atan2(target[1] - self.pose[1], target[0] - self.pose[0]) - facing))
                 if progress < best - 0.02:
                     best, best_at = progress, now
                 if now - best_at > tour.STUCK_AFTER:
                     self.node.get_logger().error(
-                        f'skipped waypoint {index} {target}: stuck at {self.pose}')
+                        f'skipped waypoint {index} {tuple(target)}: stuck at {self.pose}')
                     skipped.append(index)
                     break
                 if now >= next_send:
-                    self.send(*tour.command(self.pose, target))
+                    self.send(*tour.command(self.pose, target, reverse))
                     next_send = now + 0.05
-            self.node.get_logger().info(f'waypoint {index} {target}: done')
+            self.node.get_logger().info(f'waypoint {index} {tuple(target)}: done')
         for _ in range(10):
             self.send(0.0, 0.0)
             self.spin_for(0.05)

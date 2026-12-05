@@ -7,9 +7,12 @@
 #   - the bed, bedside table and TV unit float above the floor on a plinth or the wall;
 #   - the bathroom's east wall and its door were missing, and so was the glass shower,
 #     which the lidar cannot see: it is a keep-out zone, not a shape;
-#   - the bedroom door (Door0) and the wide opening at the north of the fridge alcove
-#     (Door1) are taken as closed, and the glass door to the dressing area (Door2) as open.
-# Heights marked GUESS are from photos, not a tape measure.
+#   - the bedroom door (Door0) and the curtained sliding door at the north of the fridge
+#     alcove (Door1) are taken as closed, and the glass door to the dressing area (Door2)
+#     as open. The alcove opens off the bedroom with no door.
+# Undersides were measured against a phone: bed and window bench 0.22 m; the TV bench
+# 0.22 m at the front, rising to 0.32 m or more at the wall.
+# Heights marked GUESS are from photos only.
 #
 # Map frame: x east, y north, in metres, about 0.5 m in from the scan's south-west corner.
 # The suite is one L-shaped room (bedroom to the north, a landing and the fridge alcove to
@@ -24,8 +27,8 @@ walls:
   - [0.58, 3.94, 0.58, 11.19]    # bedroom west, behind the bench and the bed
   - [4.87, 11.17, 0.66, 11.11]   # bedroom north, the window wall with curtains
   - [4.78, 5.38, 4.78, 11.09]    # bedroom east, with the bedroom door (closed)
-  - [4.70, 5.46, 7.43, 5.46]     # fridge alcove north, with the wide opening (closed)
-  - [7.35, 3.30, 7.35, 5.38]     # fridge alcove east, curtains (GUESS)
+  - [4.70, 5.46, 7.43, 5.46]     # fridge alcove north: curtains over a closed sliding door
+  - [7.35, 3.30, 7.35, 5.38]     # fridge alcove east
   - [5.00, 3.38, 7.27, 3.38]     # fridge alcove south
   - [5.08, 2.69, 5.08, 3.46]     # a thick wall between the alcove and the dressing area...
   - [7.26, 2.77, 5.00, 2.77]
@@ -53,12 +56,14 @@ wall_thickness: 0.16
 
 boxes:
   # Bedroom.
-  - {name: bench, centre: [0.88, 5.88], size: [0.44, 3.70], yaw: 0.0, z: [0.28, 0.45]}   # floats (GUESS)
-  - {name: bed, centre: [1.74, 8.80], size: [2.16, 1.94], yaw: 0.0, z: [0.18, 0.62]}     # floats (GUESS)
-  - {name: bed_plinth, centre: [1.62, 8.80], size: [1.92, 1.44], yaw: 0.0, z: [0.0, 0.18]}  # inset (GUESS)
+  - {name: bench, centre: [0.88, 5.88], size: [0.44, 3.70], yaw: 0.0, z: [0.22, 0.45]}   # floats
+  - {name: bed, centre: [1.74, 8.80], size: [2.16, 1.94], yaw: 0.0, z: [0.22, 0.62]}     # floats
+  - {name: bed_plinth, centre: [1.62, 8.80], size: [1.92, 1.44], yaw: 0.0, z: [0.0, 0.22]}  # inset (GUESS)
   - {name: bedside_table, centre: [0.92, 10.11], size: [0.52, 0.54], yaw: 0.0, z: [0.30, 0.47]}  # floats (GUESS)
   - {name: tall_cabinet, centre: [0.87, 10.61], size: [0.42, 0.59], yaw: 0.0, z: [0.0, 1.58]}
-  - {name: tv_unit, centre: [4.46, 9.10], size: [0.49, 3.22], yaw: 0.0, z: [0.25, 0.85]}  # wall-hung (GUESS)
+  # The wall-hung TV bench: its underside rises from 0.22 m at the room side to 0.32 m at the wall.
+  - {name: tv_unit_front, centre: [4.34, 9.10], size: [0.25, 3.22], yaw: 0.0, z: [0.22, 0.85]}
+  - {name: tv_unit_back, centre: [4.585, 9.10], size: [0.24, 3.22], yaw: 0.0, z: [0.32, 0.85]}
   - {name: television, centre: [4.63, 8.93], size: [0.15, 1.15], yaw: 0.0, z: [1.16, 1.83]}
   - {name: glass_cabinet, centre: [4.47, 10.74], size: [0.47, 0.69], yaw: 0.0, z: [0.68, 2.46]}
   - {name: chair_1_seat, centre: [2.07, 4.41], size: [0.60, 0.52], yaw: -1.550, z: [0.42, 0.47]}
@@ -99,9 +104,10 @@ places:                          # name: [x, y, yaw]
 
 # Waypoints for the room_tour test, in order, from start_pose and back to it. The robot turns
 # on the spot at each one, so each has room to turn, and each leg is a straight line with
-# the footprint clear of every shape (bb_sim/test checks both). The tour looks into the
-# bathroom from the dressing area but does not go in: the turn from the passage into the
-# bathroom door leaves the base about 2 cm, less than the collision monitor's margin.
+# the footprint clear of every shape (bb_sim/test checks both). A waypoint marked back is
+# one the robot backs to. The passage south of the glass door is too narrow to turn in
+# with the collision monitor's margin, so the robot drives down it, looks along the
+# dressing area and into the bathroom, and backs out.
 tour:
   - [3.5, 7.0]
   - [3.5, 9.6]
@@ -114,8 +120,6 @@ tour:
   - [4.2, 4.75]
   - [6.7, 4.75]
   - [4.37, 4.75]
-  - [4.40, 1.95]
-  - [6.6, 1.98]
-  - [4.45, 1.95]
-  - [4.37, 4.2]
+  - [4.37, 2.05]
+  - [4.37, 4.2, back]
   - [3.0, 5.6]

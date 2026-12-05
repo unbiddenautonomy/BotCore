@@ -30,7 +30,7 @@ jobs:
   tour:
     runs-on: ubuntu-24.04
     container: ros:jazzy-ros-base
-    timeout-minutes: 45
+    timeout-minutes: 40
     defaults:
       run:
         shell: bash
@@ -59,13 +59,20 @@ jobs:
           source /opt/ros/jazzy/setup.bash
           source install/setup.bash
           home="$(ros2 pkg prefix bb_sim)/share/bb_sim/homes/$HOME_FILE"
-          ros2 launch bb_bringup mock_robot.launch.py home:="$home" slam:=true control:=auto \
-            > launch.log 2>&1 &
+          # In its own process group, so that everything it started stops with it.
+          setsid ros2 launch bb_bringup mock_robot.launch.py home:="$home" slam:=true \
+            control:=auto > launch.log 2>&1 &
           launch=$!
           status=0
-          timeout 1800 ros2 run bb_sim room_tour "$home" tour || status=$?
-          kill -INT $launch || true
-          wait $launch || true
+          timeout 1200 ros2 run bb_sim room_tour "$home" tour || status=$?
+          kill -INT -- -$launch 2>/dev/null || true
+          sleep 10
+          kill -KILL -- -$launch 2>/dev/null || true
+          # The overlay as base64 between markers, to view it from the log alone.
+          if [ -f tour/overlay.png ]; then
+            echo "OVERLAY_PNG_BASE64_BEGIN"; base64 -w0 tour/overlay.png; echo
+            echo "OVERLAY_PNG_BASE64_END"
+          fi
           exit $status
 
       - name: Upload the map

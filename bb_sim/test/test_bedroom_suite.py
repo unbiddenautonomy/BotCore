@@ -14,7 +14,8 @@ ROBOT = Path(__file__).resolve().parents[2] / 'bb_description' / 'config' / 'rob
 GEOMETRY = yaml.safe_load(ROBOT.read_text())['geometry']
 LENGTH, WIDTH = GEOMETRY['footprint_length'], GEOMETRY['footprint_width']
 LIDAR_HEIGHT = GEOMETRY['lidar_height']
-GAP = 0.05  # m the footprint keeps from every shape
+GAP = 0.05       # m the footprint keeps from every shape while driving
+TURN_GAP = 0.06  # m while turning on the spot: the collision monitor's margin
 
 
 def in_keepout(points):
@@ -32,27 +33,37 @@ def test_places_are_clear_and_outside_the_shower():
 
 
 def test_every_tour_leg_and_turn_is_clear():
-    points = [HOME.start_pose[:2], *tour.load_tour(PATH)]
+    stops = tour.load_tour(PATH)
+    points = [HOME.start_pose[:2], *(stop[:2] for stop in stops)]
     assert math.dist(points[0], points[-1]) < 0.1, 'the tour ends where it starts'
-    for a, b in zip(points, points[1:]):
+    facings = []
+    for a, b, (*_, reverse) in zip(points, points[1:], stops):
         heading = math.atan2(b[1] - a[1], b[0] - a[0])
+        facings.append(heading + (math.pi if reverse else 0.0))
         for t in np.linspace(0.0, 1.0, int(math.dist(a, b) / 0.05) + 2):
             pose = (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), heading)
             corners = footprint(pose, LENGTH, WIDTH)
             gap, nearest = HOME.clearance(corners)
             assert gap >= GAP, f'leg {a} -> {b} passes {gap:.3f} m from {nearest}'
             assert not in_keepout(corners), f'leg {a} -> {b} enters a keep-out zone'
-    for point in points:
-        for yaw in np.linspace(0.0, math.pi, 13):
-            gap, nearest = HOME.clearance(footprint((*point, yaw), LENGTH, WIDTH))
-            assert gap >= GAP, f'turning at {point} comes {gap:.3f} m from {nearest}'
+    # Each turn on the spot sweeps from the heading it arrived on to the next leg's, and
+    # keeps the collision monitor's margin, wherever within reach of the waypoint it stops.
+    for point, before, after in zip(points[1:], facings, facings[1:]):
+        turn = tour.wrap(after - before)
+        if abs(turn) <= tour.AIM:
+            continue
+        for yaw in before + np.linspace(0.0, turn, 13):
+            for dx, dy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+                spot = (point[0] + dx * tour.REACHED, point[1] + dy * tour.REACHED, yaw)
+                gap, nearest = HOME.clearance(footprint(spot, LENGTH, WIDTH))
+                assert gap >= TURN_GAP, f'turning at {point} comes {gap:.3f} m from {nearest}'
 
 
 def test_steering_follows_the_tour_without_touching_anything():
     pose, dt, elapsed = HOME.start_pose, 0.05, 0.0
-    for target in tour.load_tour(PATH):
+    for *target, reverse in tour.load_tour(PATH):
         while math.dist(pose[:2], target) >= tour.REACHED:
-            linear, angular = tour.command(pose, target)
+            linear, angular = tour.command(pose, target, reverse)
             pose = (pose[0] + linear * math.cos(pose[2]) * dt,
                     pose[1] + linear * math.sin(pose[2]) * dt, pose[2] + angular * dt)
             elapsed += dt
@@ -64,7 +75,7 @@ def test_steering_follows_the_tour_without_touching_anything():
 def test_the_lidar_sees_under_the_floating_furniture():
     at_lidar = {box['name'] for box in HOME.boxes if box['z'][0] <= LIDAR_HEIGHT <= box['z'][1]}
     assert 'bed_plinth' in at_lidar
-    assert not at_lidar & {'bed', 'bench', 'tv_unit', 'bedside_table'}
+    assert not at_lidar & {'bed', 'bench', 'tv_unit_front', 'tv_unit_back', 'bedside_table'}
 
 
 def test_compare_scores_a_perfect_and_a_shifted_map():
