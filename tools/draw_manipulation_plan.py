@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Draw the pick and opening plans for the bedroom suite as a top-down picture.
+Draw the pick plans for the bedroom suite as a top-down picture, cluster by cluster.
 
     python3 tools/draw_manipulation_plan.py docs/picking_and_opening.png
 
@@ -15,22 +15,42 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'bb_sim'))
 from bb_sim import manipulation  # noqa: E402, I100
-from bb_sim.home import box_corners, footprint  # noqa: E402, I100
+from bb_sim.home import box_corners  # noqa: E402, I100
 
 SCALE = 140          # pixels per metre
 MARGIN = 0.4         # m round the walls
 COLOURS = {'pick': (34, 139, 34), 'too heavy': (230, 140, 0), 'no grasp': (200, 30, 30),
            'out of reach': (200, 30, 30), 'no base pose': (200, 30, 30)}
-STAGE = (40, 90, 200)
+LATER = (0, 150, 160)
+BLOCKED = (130, 60, 170)
+
+
+def outcomes(scene, arm):
+    """Each object's result once its cluster is cleared: (status, round, plan)."""
+    out = {}
+    for names in manipulation.clusters(scene).values():
+        rounds, left = manipulation.clear_cluster(scene, arm, names)
+        for number, picked in enumerate(rounds, start=1):
+            for name, plan in picked:
+                out[name] = ('pick', number, plan)
+        for name, plan in left.items():
+            out[name] = (plan['status'], None, plan)
+    for obj in scene.objects:
+        if obj['name'] not in out:
+            plan = manipulation.plan_pick(scene, arm, obj)
+            out[obj['name']] = (plan['status'], 1 if plan['status'] == 'pick' else None, plan)
+    return out
 
 
 def main(out):
-    scene, picks, opens = manipulation.plan_all()
-    walls = [w for w in scene.home.walls]
+    scene = manipulation.Scene.load()
+    arm = manipulation.Arm()
+    results = outcomes(scene, arm)
+    walls = list(scene.home.walls)
     xs = [v for w in walls for v in (w[0], w[2])]
     ys = [v for w in walls for v in (w[1], w[3])]
     lo = (min(xs) - MARGIN, min(ys) - MARGIN)
-    hi = (max(xs) + MARGIN + 2.6, max(ys) + MARGIN)
+    hi = (max(xs) + MARGIN + 3.2, max(ys) + MARGIN)
     size = (int((hi[0] - lo[0]) * SCALE), int((hi[1] - lo[1]) * SCALE))
     image = Image.new('RGB', size, 'white')
     draw = ImageDraw.Draw(image)
@@ -52,54 +72,50 @@ def main(out):
         draw.line([px((x1, y1)), px((x2, y2))], fill=(40, 40, 40),
                   width=int(scene.home.wall_thickness * SCALE))
 
-    # Openings: the leaf at each stage end, and each stage's base outline, numbered.
-    for fixture in scene.fixtures:
-        plan = opens[fixture['name']]
-        motion = manipulation.MOTIONS[fixture['kind']](fixture)
-        for value in [0.0] + [stage['to'] for stage in plan['stages']]:
-            for part in motion.parts(value):
-                draw.line([px(part[0]), px(part[1])], fill=STAGE, width=3)
-        for i, stage in enumerate(plan['stages']):
-            corners = footprint(stage['base'], scene.length, scene.width)
-            draw.polygon([px(c) for c in corners], outline=STAGE)
-            centre = px(stage['base'][:2])
-            draw.text(centre, str(i + 1), fill=STAGE, font=small, anchor='mm')
-        if fixture['kind'] == 'sliding':
-            start, end = motion.handle(0.0)[0], motion.handle(motion.end)[0]
-            draw.line([px(start), px(end)], fill=STAGE, width=5)
-        label = motion.handle(0.0)[0]
-        draw.text(px(label), fixture['name'], fill=(20, 40, 120), font=small)
-
-    # Objects, coloured by result, with a line from the base that picks them.
-    for obj in scene.objects:
-        plan = picks[obj['name']]
-        colour = COLOURS.get(plan['status'], (200, 30, 30))
-        if 'base' in plan:
+    # Objects, lowest first so stacks show their top, coloured by result. A line runs from
+    # the arm's base to the grasp, and later rounds carry their number.
+    for obj in sorted(scene.objects, key=lambda o: o['z']):
+        status, number, plan = results[obj['name']]
+        colour = colour_of(status, number)
+        if status == 'pick':
             base = plan['base']
-            arm = (base[0] + 0.21 * math.cos(base[2]), base[1] + 0.21 * math.sin(base[2]))
-            draw.line([px(arm), px(plan['grasp']['position'])], fill=colour, width=2)
-            draw.ellipse([px((base[0] - 0.03, base[1] + 0.03)),
-                          px((base[0] + 0.03, base[1] - 0.03))], fill=colour)
-        draw.polygon([px(p) for p in scene.outline(obj)], fill=colour)
+            shoulder = (base[0] + 0.21 * math.cos(base[2]), base[1] + 0.21 * math.sin(base[2]))
+            draw.line([px(shoulder), px(plan['grasp']['position'])], fill=colour, width=2)
+        draw.polygon([px(p) for p in scene.outline(obj)], fill=colour, outline='white')
+        if number and number > 1:
+            draw.text(px(obj['at']), str(number), fill='white', font=small, anchor='mm')
 
-    # Legend and the list of objects.
-    x0 = size[0] - 2.5 * SCALE
+    x0 = size[0] - 3.1 * SCALE
     y = 20
-    for text, colour in (('picked', COLOURS['pick']), ('reaches, too heavy', COLOURS['too heavy']),
-                         ('no grasp (flat or wide)', COLOURS['no grasp']),
-                         ('door, drawer: leaf at each stage end,', STAGE),
-                         ('  base outline numbered by stage', STAGE)):
+    for text, colour in (('picked in the first round', COLOURS['pick']),
+                         ('picked once a neighbour is gone (round)', LATER),
+                         ('still blocked', BLOCKED),
+                         ('reaches, too heavy', COLOURS['too heavy']),
+                         ('no grasp, or out of reach', COLOURS['no grasp'])):
         draw.rectangle([x0, y + 3, x0 + 14, y + 17], fill=colour)
         draw.text((x0 + 22, y), text, fill='black', font=font)
         y += 26
     y += 14
-    for obj in scene.objects:
-        plan = picks[obj['name']]
-        colour = COLOURS.get(plan['status'], (200, 30, 30))
-        draw.text((x0, y), f'{obj["name"]} ({obj["surface"]})', fill=colour, font=small)
-        y += 20
+    for cluster, names in list(manipulation.clusters(scene).items()) + [
+            ('alone', [o['name'] for o in scene.objects if not o.get('cluster')])]:
+        draw.text((x0, y), cluster, fill='black', font=font)
+        y += 22
+        for name in names:
+            status, number, plan = results[name]
+            label = f'  {name}: ' + (f'round {number}' if status == 'pick' else status)
+            draw.text((x0, y), label, fill=colour_of(status, number), font=small)
+            y += 18
+        y += 6
     image.save(out)
     print(f'wrote {out}')
+
+
+def colour_of(status, number):
+    if status == 'pick':
+        return COLOURS['pick'] if number == 1 else LATER
+    if status == 'blocked':
+        return BLOCKED
+    return COLOURS.get(status, (200, 30, 30))
 
 
 if __name__ == '__main__':

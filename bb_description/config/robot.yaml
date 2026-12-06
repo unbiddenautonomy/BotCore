@@ -73,6 +73,16 @@ rangers:
   min_range: 0.03
   max_range: 1.2
 
+# The gripper, for grasp planning (bb_perception/grasp_rule.py, bb_sim/manipulation.py).
+# Swapping the gripper or the arm means measuring these again.
+gripper:
+  max_opening: 0.09         # m between the jaw tips. From the SO-101 model. PLACEHOLDER
+  payload: 0.25             # kg the arm lifts at full reach. Measured at the phase 6 gate. PLACEHOLDER
+  finger_length: 0.06       # m from the tool point back to the palm. PLACEHOLDER
+  finger_thickness: 0.012   # m of each finger, in the direction the jaws close. PLACEHOLDER
+  finger_width: 0.025       # m of each finger, across the closing direction. PLACEHOLDER
+  palm: [0.05, 0.06]        # m across, and along the gripper axis, behind the fingers. PLACEHOLDER
+
 # Named arm poses, as [shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll] in rad.
 # Zero is the middle of each joint's range (the SO-101 "new calibration").
 arm_poses:
