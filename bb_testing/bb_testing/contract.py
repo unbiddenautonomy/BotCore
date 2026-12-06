@@ -25,6 +25,7 @@ ACTIONS = (
     Entry('/act/give', 'Give', 'bb_skills', 'UNSUPPORTED'),
     Entry('/act/operate_fixture', 'OperateFixture', 'bb_skills', 'UNSUPPORTED'),
     Entry('/act/perform', 'Perform', 'bb_skills', 'UNSUPPORTED'),
+    Entry('/act/wipe', 'Wipe', 'bb_skills', 'UNSUPPORTED'),
     Entry('/perceive/find_objects', 'FindObjects', 'bb_perception', 'UNSUPPORTED'),
     Entry('/perceive/plan_grasps', 'PlanGrasps', 'bb_perception', 'UNSUPPORTED'),
     Entry('/hmi/ask_user', 'AskUser', 'bb_hmi', 'UNSUPPORTED'),

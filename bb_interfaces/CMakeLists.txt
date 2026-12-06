@@ -31,6 +31,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "action/GoToPlace.action"
   "action/OperateFixture.action"
   "action/Perform.action"
+  "action/Wipe.action"
   "action/Pick.action"
   "action/Place.action"
   "action/PlanGrasps.action"

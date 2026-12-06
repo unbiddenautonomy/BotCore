@@ -1,0 +1,45 @@
+# A DEMO living and dining room with an open kitchen, for planning living-area chores
+# before the robot moves there. Nothing here is measured: it is a typical Indian flat's
+# living room, sized so that the chores in living_room_items.yaml can be planned and
+# checked in CI. When the real room is scanned (tools/roomplan_to_home.py), this file is
+# replaced and only the items file's positions change.
+#
+# Map frame: x east, y north, in metres, from the inside of the south-west corner.
+# The front door is in the west wall. The sofa faces the TV across the coffee table, the
+# dining table stands north-east, and the kitchen counter runs along the east wall.
+
+name: living_room
+start_pose: [2.6, 2.2, 0.0]
+
+walls:
+  - [0.0, 0.0, 6.0, 0.0]       # south, behind the TV unit and the dustbin
+  - [6.0, 0.0, 6.0, 4.6]       # east, behind the kitchen counter
+  - [6.0, 4.6, 0.0, 4.6]       # north, behind the sofa and the dining table
+  - [0.0, 4.6, 0.0, 1.7]       # west, north of the front door
+  - [0.0, 0.8, 0.0, 0.0]       # west, south of the front door (closed: a wall here)
+  - [0.0, 0.8, 0.0, 1.7]       # the front door, closed
+wall_height: 2.9
+wall_thickness: 0.16
+
+boxes:
+  # Living area. Seen from the floor up, a sofa and the tables are solid to the floor.
+  - {name: sofa, centre: [1.8, 4.095], size: [2.0, 0.85], yaw: 0.0, z: [0.0, 0.85]}
+  - {name: coffee_table, centre: [1.8, 3.05], size: [1.0, 0.5], yaw: 0.0, z: [0.0, 0.42]}
+  - {name: tv_unit, centre: [1.8, 0.28], size: [1.6, 0.40], yaw: 0.0, z: [0.0, 0.50]}
+  - {name: television, centre: [1.8, 0.16], size: [1.1, 0.08], yaw: 0.0, z: [0.50, 1.15]}
+  - {name: shoe_rack, centre: [0.255, 2.6], size: [0.35, 0.8], yaw: 0.0, z: [0.0, 0.45]}
+  # Dining area.
+  - {name: dining_table, centre: [4.35, 3.6], size: [1.5, 0.75], yaw: 0.0, z: [0.0, 0.76]}
+  # Kitchen. The sink is a basin set into the counter top, open above the counter.
+  - {name: kitchen_counter, centre: [5.62, 2.1], size: [0.6, 1.8], yaw: 0.0, z: [0.0, 0.85]}
+  - {name: dustbin, centre: [4.85, 0.25], size: [0.30, 0.30], yaw: 0.0, z: [0.0, 0.40]}
+
+places:                          # name: [x, y, yaw]
+  start: [2.6, 2.2, 0.0]
+  sofa: [1.8, 2.3, 1.5708]
+  dining_table: [4.35, 2.7, 1.5708]
+  kitchen_sink: [4.75, 2.45, 0.0]
+  dustbin: [4.85, 1.05, -1.5708]
+  switchboard: [3.3, 3.9, 1.5708]
+  shoe_rack: [1.0, 2.6, 3.14159]
+  tv: [1.8, 1.25, -1.5708]

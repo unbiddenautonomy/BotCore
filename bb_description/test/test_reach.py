@@ -85,8 +85,10 @@ def test_routine_steps_are_well_formed(check, name):
         if 'arm' in step:
             q = np.array(step['arm'], dtype=float)
             assert q.shape == (5,) and np.all(q >= lower) and np.all(q <= upper), step
+        elif 'turn' in step:
+            assert abs(float(step['turn'])) <= 3.2, step
         else:
-            assert abs(float(next(iter(step.values())))) <= 3.2, step
+            assert 0.0 < float(step['hold']) <= 10.0, step
 
 
 @pytest.mark.parametrize('lift', [0.0, 'top'])
