@@ -149,6 +149,7 @@ class Run:
     def drive(self, waypoints):
         """Visit every waypoint. Return the indices of those skipped."""
         skipped = []
+        start = self.start_pose[:2]
         for index, (*target, reverse) in enumerate(waypoints):
             best, best_at = math.inf, time.monotonic()
             next_send = time.monotonic()
@@ -170,9 +171,10 @@ class Run:
                     skipped.append(index)
                     break
                 if now >= next_send:
-                    self.send(*tour.command(self.pose, target, reverse))
+                    self.send(*tour.command(self.pose, target, reverse, start))
                     next_send = now + 0.05
             self.node.get_logger().info(f'waypoint {index} {tuple(target)}: done')
+            start = target
         for _ in range(10):
             self.send(0.0, 0.0)
             self.spin_for(0.05)

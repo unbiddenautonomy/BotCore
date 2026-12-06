@@ -60,16 +60,24 @@ def test_every_tour_leg_and_turn_is_clear():
 
 
 def test_steering_follows_the_tour_without_touching_anything():
+    """
+    Steer the tour with a perfect base, keeping the collision monitor's margin throughout.
+
+    The robot stops up to REACHED short of each waypoint, so at a corner it starts the next
+    leg that far to one side of it, and must find the leg before the next narrow gap.
+    """
     pose, dt, elapsed = HOME.start_pose, 0.05, 0.0
+    start = HOME.start_pose[:2]
     for *target, reverse in tour.load_tour(PATH):
         while math.dist(pose[:2], target) >= tour.REACHED:
-            linear, angular = tour.command(pose, target, reverse)
+            linear, angular = tour.command(pose, target, reverse, start)
             pose = (pose[0] + linear * math.cos(pose[2]) * dt,
                     pose[1] + linear * math.sin(pose[2]) * dt, pose[2] + angular * dt)
             elapsed += dt
             assert elapsed < 900.0, f'stuck short of {target} at {pose}'
             gap, nearest = HOME.clearance(footprint(pose, LENGTH, WIDTH))
-            assert gap >= GAP - 0.02, f'{gap:.3f} m from {nearest} at {pose}'
+            assert gap >= TURN_GAP, f'{gap:.3f} m from {nearest} at {pose} towards {target}'
+        start = target
 
 
 def test_the_lidar_sees_under_the_floating_furniture():
@@ -107,13 +115,14 @@ def test_overlay_png(tmp_path):
 
 
 def steer_path():
-    pose, path = HOME.start_pose, [HOME.start_pose]
+    pose, path, start = HOME.start_pose, [HOME.start_pose], HOME.start_pose[:2]
     for *target, reverse in tour.load_tour(PATH):
         while math.dist(pose[:2], target) >= tour.REACHED:
-            linear, angular = tour.command(pose, target, reverse)
+            linear, angular = tour.command(pose, target, reverse, start)
             pose = (pose[0] + linear * math.cos(pose[2]) * 0.05,
                     pose[1] + linear * math.sin(pose[2]) * 0.05, pose[2] + angular * 0.05)
             path.append(pose)
+        start = target
     return path
 
 

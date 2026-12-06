@@ -3,7 +3,7 @@ name: Simulated room tour
 # Maps a simulated home with slam_toolbox on two laps of its tour, with wheel odometry that
 # drifts and a noisy lidar, and scores the map and the pose. Then localises in the saved map
 # with clutter on the floor while GoToPlace visits places. Uploads both results. Runs only
-# when the homes, the tour or the SLAM settings change, or by hand for any home with a tour
+# when the homes, the tour, or the SLAM or Nav2 settings change, or by hand for any home with a tour
 # and a <home>_clutter.yaml.
 on:
   pull_request:
@@ -13,8 +13,11 @@ on:
       - 'bb_sim/bb_sim/tour.py'
       - 'bb_sim/bb_sim/map_compare.py'
       - 'bb_sim/bb_sim/home_sim.py'
+      - 'bb_sim/bb_sim/map_export.py'
       - 'bb_bringup/config/slam_toolbox.yaml'
+      - 'bb_bringup/config/nav2.yaml'
       - 'bb_bringup/launch/localization.launch.py'
+      - 'bb_bringup/launch/navigation.launch.py'
       - '.github/workflows/sim-room-tour.yml'
   workflow_dispatch:
     inputs:

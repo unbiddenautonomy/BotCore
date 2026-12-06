@@ -8,7 +8,8 @@ that has no real server yet. The supervisor, the teleop mapper and the base
 command chain (arbiter, range memory, collision monitor) are the real ones, and
 so are place memory and GoToPlace. A real component replaces its stand-in here.
 
-nav:=true adds Nav2, with a map and a keep-out mask made from the simulated home,
+nav:=true adds Nav2, with a map and a keep-out mask made from the simulated home
+(what the lidar sees, and the furniture above it that the saved map marks by hand),
 and the simulator's perfect map -> odom transform. slam:=true adds slam_toolbox
 in mapping mode instead of that transform, and posegraph:=<file> slam_toolbox in
 localisation mode. odom_error:=true and lidar_noise:=<m> make the sensors less perfect.
@@ -177,9 +178,12 @@ def launch_setup(context):
         if not nav_map:
             from bb_sim.home import Home
             from bb_sim.map_export import export
+            # The top range-sensor row stands for the robot's height, as in room_tour.
+            rangers = robot['rangers']
+            top = rangers['first_row_height'] + (rangers['rows'] - 1) * rangers['spacing']
             nav_map, keepout = export(
                 Home.load(home), tempfile.mkdtemp(prefix='bb_map_'),
-                float(robot['geometry']['lidar_height']))
+                float(robot['geometry']['lidar_height']), float(top))
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(bringup, 'launch', 'navigation.launch.py')),

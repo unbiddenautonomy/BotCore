@@ -43,6 +43,8 @@ def nav2_params(robot, map_yaml, mask_yaml, bt_xml, template):
     for name in ('local_costmap', 'global_costmap'):
         costmap = params[name][name]['ros__parameters']
         costmap['footprint'] = footprint(robot['geometry'])
+        if 'range_layer' not in costmap['plugins']:
+            continue
         if topics:
             costmap['range_layer']['topics'] = list(topics)
         else:
