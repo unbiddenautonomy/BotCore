@@ -1,9 +1,15 @@
 """
-SetHeight and Stow: the arm and lift skills that need no perception.
+SetHeight, Stow and Perform: the arm and lift skills that need no perception.
 
 /act/set_height moves the lift carriage to a preset from robot.yaml or to a
 height of the arm base above the floor. /act/stow folds the arm into the stow
 pose from robot.yaml, where every arm part is inside the footprint.
+/act/perform plays a set routine from robot.yaml, such as a dance, a wave or a
+namaste: arm poses, turns of the base on the spot and pauses, from stow and back
+to stow. bb_description/test/test_reach.py checks that each routine keeps the arm
+inside the footprint. Turns go on /act/cmd_vel/skill, so the arbiter and the
+collision monitor still decide what reaches the wheels, and they are measured on
+/odom. A routine that is cancelled or paused for too long stops where it is.
 
 Both are lists of phases run through the controllers' FollowJointTrajectory
 actions. When motion enable drops or goes silent for 0.2 s, the skill cancels the
@@ -12,13 +18,16 @@ back, the skill plans the rest of the move from where the joints are. After 30 s
 without it the skill returns SAFETY_STOP. A body without the part returns
 UNSUPPORTED.
 """
+import math
 import threading
 import time
 
-from bb_interfaces.action import SetHeight, Stow
+from bb_interfaces.action import Perform, SetHeight, Stow
 from bb_interfaces.msg import SkillCode
 from builtin_interfaces.msg import Duration
 from control_msgs.action import FollowJointTrajectory
+from geometry_msgs.msg import TwistStamped
+from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
 from rclpy.callback_groups import ReentrantCallbackGroup
@@ -35,6 +44,18 @@ TICK = 0.05             # s between checks while a skill runs
 LIFT_TOLERANCE = 0.005  # m
 ARM_TOLERANCE = 0.02    # rad
 MIN_DURATION = 1.0      # s for any move, so short moves stay gentle
+TURN_TOLERANCE = 0.03   # rad
+TURN_SLOWDOWN = 0.3     # rad before the end of a turn where the speed starts to drop
+TURN_MIN_SPEED = 0.1    # rad/s, so a turn always finishes
+TURN_ALLOWANCE = 3.0    # a turn may take this many times its time at full speed
+
+
+def yaw_of(q):
+    return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+
+
+def wrap(angle):
+    return math.atan2(math.sin(angle), math.cos(angle))
 
 
 def duration_msg(seconds):
@@ -69,6 +90,9 @@ class ArmSkills(Node):
         self.lift_speed = float(robot['limits']['lift_max_speed'])
         self.arm_speed = float(robot['limits']['arm_max_joint_speed'])
         self.stow_pose = [float(v) for v in robot['arm_poses']['stow']]
+        self.routines = robot.get('routines') or {}
+        self.turn_speed = min(self.declare_parameter('turn_speed', 0.4).value,
+                              float(robot['limits']['base_max_turn']))
 
         self._lock = threading.Lock()
         self._positions = {}
@@ -76,12 +100,15 @@ class ArmSkills(Node):
         self._enabled_at = 0.0
         self._active = {}         # server name -> goal handle, to preempt an older goal
         self._preempted = set()   # ids of goals replaced by a newer goal on the same server
+        self._yaw = None          # base heading from /odom
 
         group = ReentrantCallbackGroup()
         self.create_subscription(JointState, '/joint_states', self._on_joints, 10,
                                  callback_group=group)
         self.create_subscription(Bool, '/safety/motion_enable', self._on_enable, 10,
                                  callback_group=group)
+        self.create_subscription(Odometry, '/odom', self._on_odom, 10, callback_group=group)
+        self.cmd_pub = self.create_publisher(TwistStamped, '/act/cmd_vel/skill', 10)
         self.lift_client = ActionClient(
             self, FollowJointTrajectory, '/lift_controller/follow_joint_trajectory',
             callback_group=group)
@@ -93,14 +120,16 @@ class ArmSkills(Node):
             id(self.arm_client): '/arm_controller/follow_joint_trajectory'}
         self._servers = []
         for name, action, execute in (('/act/set_height', SetHeight, self._set_height),
-                                      ('/act/stow', Stow, self._stow)):
+                                      ('/act/stow', Stow, self._stow),
+                                      ('/act/perform', Perform, self._perform)):
             self._servers.append(ActionServer(
                 self, action, name, execute_callback=execute, callback_group=group,
                 goal_callback=lambda _: GoalResponse.ACCEPT,
                 handle_accepted_callback=self._make_accept(name),
                 cancel_callback=lambda _: CancelResponse.ACCEPT))
         self.get_logger().info(
-            f'serving /act/set_height (lift: {self.has_lift}) and /act/stow (arm: {self.has_arm})')
+            f'serving /act/set_height (lift: {self.has_lift}), /act/stow (arm: {self.has_arm}) '
+            f'and /act/perform ({", ".join(sorted(self.routines)) or "no routines"})')
 
     # ----- inputs -----
 
@@ -112,6 +141,14 @@ class ArmSkills(Node):
         with self._lock:
             self._enabled = msg.data
             self._enabled_at = time.monotonic()
+
+    def _on_odom(self, msg):
+        with self._lock:
+            self._yaw = yaw_of(msg.pose.pose.orientation)
+
+    def yaw(self):
+        with self._lock:
+            return self._yaw
 
     def motion_enabled(self):
         with self._lock:
@@ -165,6 +202,99 @@ class ArmSkills(Node):
             ('fold', self.arm_client, ARM_JOINTS, self.stow_pose, self.arm_speed,
              ARM_TOLERANCE),
         ], 'arm stowed inside the footprint')
+
+    def _perform(self, goal_handle):
+        name = goal_handle.request.routine
+        routine = self.routines.get(name)
+        if not routine:
+            return self._finish(goal_handle, Perform.Result(), SkillCode.NOT_FOUND,
+                                f'no routine "{name}"; known: {sorted(self.routines)}')
+        if not self.has_arm:
+            return self._finish(goal_handle, Perform.Result(), SkillCode.UNSUPPORTED,
+                                'this body has no arm')
+        stow = {'arm': self.stow_pose}
+        steps = [stow] + list(routine) + [stow]
+        result = Perform.Result()
+        try:
+            for index, step in enumerate(steps):
+                label = f'{name}: step {index + 1} of {len(steps)}'
+                if 'arm' in step:
+                    self._run_phase(goal_handle, Perform, index, len(steps), label,
+                                    self.arm_client, ARM_JOINTS,
+                                    [float(v) for v in step['arm']], self.arm_speed,
+                                    ARM_TOLERANCE)
+                elif 'turn' in step:
+                    self._turn_phase(goal_handle, index, len(steps), label,
+                                     float(step['turn']))
+                elif 'hold' in step:
+                    self._hold_phase(goal_handle, label, float(step['hold']))
+                else:
+                    raise Outcome(SkillCode.FAULT, f'{label}: unknown step {step}')
+        except Outcome as outcome:
+            return self._finish(goal_handle, result, outcome.code, outcome.detail)
+        return self._finish(goal_handle, result, SkillCode.SUCCESS, f'{name} done')
+
+    def _turn_phase(self, goal_handle, index, count, name, angle):
+        """Turn the base on the spot by angle (rad, + to the left), measured on /odom."""
+        if self.yaw() is None:
+            raise Outcome(SkillCode.FAULT, f'{name}: no /odom to measure the turn')
+        last = self.yaw()
+        turned = 0.0
+        budget = TURN_ALLOWANCE * abs(angle) / self.turn_speed + 2.0
+        moving_time = 0.0
+        paused_since = None
+        feedback = Perform.Feedback()
+        try:
+            while True:
+                if goal_handle.is_cancel_requested or self._was_preempted(goal_handle):
+                    raise Outcome(SkillCode.PREEMPTED, f'{name} cancelled')
+                now = self.yaw()
+                turned += wrap(now - last)
+                last = now
+                remaining = angle - turned
+                if abs(remaining) <= TURN_TOLERANCE:
+                    return
+                if not self.motion_enabled():
+                    self._send_turn(0.0)
+                    paused_since = paused_since or time.monotonic()
+                    if time.monotonic() - paused_since >= self.pause_limit:
+                        raise Outcome(SkillCode.SAFETY_STOP,
+                                      f'motion enable stayed off for {self.pause_limit:.0f} s '
+                                      f'during {name}')
+                    feedback.phase = f'{name}: paused'
+                    goal_handle.publish_feedback(feedback)
+                    time.sleep(TICK)
+                    continue
+                paused_since = None
+                moving_time += TICK
+                if moving_time > budget:
+                    raise Outcome(SkillCode.BLOCKED,
+                                  f'{name}: turned {turned:.2f} of {angle:.2f} rad in '
+                                  f'{budget:.0f} s; something may be in the way')
+                speed = max(TURN_MIN_SPEED,
+                            self.turn_speed * min(1.0, abs(remaining) / TURN_SLOWDOWN))
+                self._send_turn(math.copysign(speed, remaining))
+                feedback.phase = name
+                feedback.progress = float(
+                    (index + min(1.0, abs(turned) / max(abs(angle), 1e-9))) / count)
+                goal_handle.publish_feedback(feedback)
+                time.sleep(TICK)
+        finally:
+            self._send_turn(0.0)
+
+    def _send_turn(self, speed):
+        msg = TwistStamped()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = 'base_link'
+        msg.twist.angular.z = float(speed)
+        self.cmd_pub.publish(msg)
+
+    def _hold_phase(self, goal_handle, name, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if goal_handle.is_cancel_requested or self._was_preempted(goal_handle):
+                raise Outcome(SkillCode.PREEMPTED, f'{name} cancelled')
+            time.sleep(TICK)
 
     # ----- the phase runner -----
 

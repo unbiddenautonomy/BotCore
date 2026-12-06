@@ -17,7 +17,7 @@ def test_names_are_unique_and_namespaced():
 
 
 def test_counts_match_the_architecture():
-    assert len(contract.ACTIONS) == 12
+    assert len(contract.ACTIONS) == 13
     assert len(contract.SERVICES) + 1 == 5
 
 

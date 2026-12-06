@@ -26,7 +26,8 @@ import yaml
 
 # Real servers that have replaced their stub. Add a name from docs/contracts.md
 # here when its server lands.
-REAL_SERVERS = ['/act/stow', '/act/set_height', '/act/go_to_place', '/perceive/get_place']
+REAL_SERVERS = ['/act/stow', '/act/set_height', '/act/perform', '/act/go_to_place',
+                '/perceive/get_place']
 
 
 def controller_params(robot, controllers_path):
