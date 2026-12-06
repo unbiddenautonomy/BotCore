@@ -103,6 +103,10 @@ class Run:
         t = self.tf.lookup_transform(parent, 'base_link', stamp).transform
         return (t.translation.x, t.translation.y, yaw_of(t.rotation))
 
+    def odom_pose(self):
+        """Return the latest odom -> base_link as (x, y, yaw)."""
+        return self._lookup('odom', Time())
+
     def _check_estimates(self):
         """Compare the estimated poses with the true ones, TF_LAG late so TF has them."""
         now = self.node.get_clock().now()
@@ -219,7 +223,10 @@ def costmap_image(grid_msg, robot, goal, scale=4):
     image[cost == 99] = (240, 150, 40)
     image[cost == 100] = (0, 0, 0)
     image[cost < 0] = (200, 220, 245)
-    for (x, y, _), colour in ((robot, (40, 90, 230)), (goal, (220, 40, 40))):
+    for pose, colour in ((robot, (40, 90, 230)), (goal, (220, 40, 40))):
+        if pose is None:
+            continue
+        x, y = pose[:2]
         col = int((x - info.origin.position.x) / info.resolution)
         row = int((y - info.origin.position.y) / info.resolution)
         image[max(0, row - 2):row + 3, max(0, col - 2):col + 3] = colour
@@ -342,6 +349,8 @@ def localize_mode(node, home_path, out):
     costmap = {}
     node.create_subscription(
         OccupancyGrid, '/global_costmap/costmap', lambda msg: costmap.update(last=msg), 1)
+    node.create_subscription(
+        OccupancyGrid, '/local_costmap/costmap', lambda msg: costmap.update(local=msg), 1)
     client = ActionClient(node, GoToPlace, '/act/go_to_place')
     if not client.wait_for_server(timeout_sec=120.0):
         return {'error': 'no GoToPlace'}, ['GoToPlace did not come up']
@@ -383,6 +392,14 @@ def localize_mode(node, home_path, out):
                     os.path.join(out, f'costmap_{place}.png'), costmap_image(
                         costmap['last'], map_compare.to_frame(home.start_pose, run.pose),
                         map_compare.to_frame(home.start_pose, home.places[place])))
+            if 'local' in costmap:
+                try:
+                    robot = run.odom_pose()
+                except TransformException:
+                    robot = None
+                map_compare.write_png(
+                    os.path.join(out, f'local_costmap_{place}.png'),
+                    costmap_image(costmap['local'], robot, None, scale=8))
         elif miss > checks.get('max_miss', 0.25):
             failures.append(f'{place}: ended {miss:.2f} m from the place')
     result = {'home': home.name, 'visits': visits,
