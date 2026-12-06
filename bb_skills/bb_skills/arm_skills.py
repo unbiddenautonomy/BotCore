@@ -35,7 +35,6 @@ TICK = 0.05             # s between checks while a skill runs
 LIFT_TOLERANCE = 0.005  # m
 ARM_TOLERANCE = 0.02    # rad
 MIN_DURATION = 1.0      # s for any move, so short moves stay gentle
-CANCEL_WAIT = 1.0       # s to wait for a controller to accept a cancel, and so hold
 
 
 def duration_msg(seconds):
@@ -269,22 +268,9 @@ class ArmSkills(Node):
         return None
 
     def _cancel(self, controller_goal):
-        """
-        Cancel a running controller goal; the controller then holds its position.
-
-        Returns once the controller has accepted the cancel, so that a skill that then
-        reports itself paused is already holding still. Reporting straight away let the
-        lift creep on for up to 0.2 s after "paused" on a busy computer.
-        """
-        if controller_goal is None or controller_goal[1].done():
-            return
-        future = controller_goal[0].cancel_goal_async()
-        end = time.monotonic() + CANCEL_WAIT
-        while not future.done() and time.monotonic() < end:
-            time.sleep(0.01)
-        if not future.done():
-            self.get_logger().warn('the controller did not answer a cancel within '
-                                   f'{CANCEL_WAIT:.1f} s')
+        """Cancel a running controller goal; the controller then holds its position."""
+        if controller_goal is not None and not controller_goal[1].done():
+            controller_goal[0].cancel_goal_async()
 
     def _was_preempted(self, goal_handle):
         with self._lock:
