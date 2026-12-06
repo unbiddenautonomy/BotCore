@@ -180,11 +180,12 @@ class TestArmSkills(unittest.TestCase):
         start = self.yaw
         turns = []
         handle = self.skills.send(Perform, '/act/perform', Perform.Goal(routine='dance'))
-        while not handle.get_result_async().done():
+        finished = handle.get_result_async()
+        while not finished.done():
             self.skills.spin_for(0.1)
             turns.append(math.atan2(math.sin(self.yaw - start), math.cos(self.yaw - start)))
             self.assertLess(len(turns), 1200, 'the dance did not finish in 120 s')
-        status, result = self.skills.result(handle, 5.0)
+        status, result = finished.result().status, finished.result().result
         self.assertCode(result, SkillCode.SUCCESS)
         self.assertGreater(max(turns), 0.4, 'the dance did not turn left')
         self.assertLess(min(turns), -0.4, 'the dance did not turn right')
