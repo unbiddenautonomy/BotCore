@@ -10,6 +10,7 @@ import struct
 import zlib
 
 from bb_sim import map_export, raycast
+from bb_sim.home import box_corners
 import numpy as np
 
 MATCH = 0.10  # m: a wall cell counts as found when the other map has one this close
@@ -167,3 +168,35 @@ def draw_points(image, home, points, colour, resolution=map_export.RESOLUTION):
     for r, c in zip(rows - 1 - rws[keep], cols[keep]):
         image[r * scale:(r + 1) * scale, c * scale:(c + 1) * scale] = colour
     return image
+
+
+def add_overhangs(grid, resolution, origin, start_pose, home, low, high):
+    """
+    Return a copy of a SLAM grid with the overhangs drawn in as occupied.
+
+    An overhang is a shape whose underside is above the lidar (low) but within the robot's
+    height (high), such as a bed or a wall-hung TV bench: the lidar sees under it, so the
+    SLAM map leaves it out, but the base must keep clear of it. On the robot they are
+    marked once on the saved map; here they come from the home.
+    """
+    out = grid.copy()
+    rows, cols = np.indices(grid.shape)
+    x = origin[0] + (cols + 0.5) * resolution
+    y = origin[1] + (rows + 0.5) * resolution
+    for box in home.boxes:
+        bottom = float(box['z'][0])
+        if not low < bottom <= high:
+            continue
+        corners = [to_frame(start_pose, (cx, cy, 0.0))[:2] for cx, cy in box_corners(box)]
+        out[inside_box(x, y, corners)] = 100
+    return out
+
+
+def inside_box(x, y, corners):
+    """Return true where points lie inside a convex outline (corners in either winding)."""
+    signs = []
+    for i in range(len(corners)):
+        (ax, ay), (bx, by) = corners[i], corners[(i + 1) % len(corners)]
+        signs.append((bx - ax) * (y - ay) - (by - ay) * (x - ax) >= 0)
+    signs = np.array(signs)
+    return signs.all(axis=0) | (~signs).all(axis=0)

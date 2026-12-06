@@ -9,17 +9,22 @@ Map, beside the mock robot with SLAM in autonomous mode:
 
 The robot drives the home's `tour:` waypoints `laps` times (default 2) as a skill would,
 on /act/cmd_vel/skill, steering by the simulator's true pose. It writes to map_dir:
-slam_map.pgm/.yaml (the SLAM map), room.posegraph/.data (slam_toolbox's pose graph),
-slam_places.yaml (the home's places in the SLAM map's frame), keepout.pgm/.yaml (empty),
-true_map.pgm/.yaml, overlay.png and result.json. It scores the map's walls against the
-home (overall and per area, against the walls the lidar could see from the path), and
-the pose slam_toolbox gave the robot against its true pose, beside what wheel odometry
-alone gave.
+
+- slam_map.pgm/.yaml: the SLAM map.
+- nav_map.pgm/.yaml: the SLAM map with the overhangs the lidar sees under, such as a
+  bed, drawn in for Nav2.
+- room.posegraph/.data: slam_toolbox's pose graph.
+- slam_places.yaml: the home's places in the SLAM map's frame.
+- keepout.pgm/.yaml (empty), true_map.pgm/.yaml, overlay.png and result.json.
+
+It scores the map's walls against the home (overall, and per area against the walls the
+lidar could see from the path), and the pose slam_toolbox gave the robot against its true
+pose, beside what wheel odometry alone gave.
 
 Localise, beside the mock robot on that map, in the same or a cluttered home:
 
     ros2 launch bb_bringup mock_robot.launch.py home:=<home.yaml> nav:=true control:=auto \
-        map:=<map_dir>/slam_map.yaml keepout_mask:=<map_dir>/keepout.yaml \
+        map:=<map_dir>/nav_map.yaml keepout_mask:=<map_dir>/keepout.yaml \
         places:=<map_dir>/slam_places.yaml posegraph:=<map_dir>/room \
         odom_error:=true lidar_noise:=0.01
     ros2 run bb_sim room_tour localize <home.yaml> <out_dir>
@@ -222,10 +227,14 @@ def costmap_image(grid_msg, robot, goal, scale=4):
     return np.repeat(np.repeat(image, scale, axis=0), scale, axis=1)
 
 
-def robot_geometry():
+def robot_yaml():
     path = os.path.join(get_package_share_directory('bb_description'), 'config', 'robot.yaml')
     with open(path) as stream:
-        return yaml.safe_load(stream)['geometry']
+        return yaml.safe_load(stream)
+
+
+def robot_geometry():
+    return robot_yaml()['geometry']
 
 
 def check(result, checks, failures):
@@ -280,6 +289,12 @@ def map_mode(node, home_path, out, laps):
     info = grid_msg.info
     grid = np.array(grid_msg.data, dtype=np.int16).reshape(info.height, info.width)
     write_grid(out, 'slam_map', grid, info)
+    # The map Nav2 plans on: the SLAM map with the overhangs the lidar cannot see.
+    rangers = robot_yaml()['rangers']
+    top = rangers['first_row_height'] + (rangers['rows'] - 1) * rangers['spacing']
+    write_grid(out, 'nav_map', map_compare.add_overhangs(
+        grid, info.resolution, (info.origin.position.x, info.origin.position.y),
+        home.start_pose, home, geometry['lidar_height'], top), info)
     write_grid(out, 'keepout', np.zeros_like(grid), info)
     places = {name: [round(v, 3) for v in map_compare.to_frame(home.start_pose, pose)]
               for name, pose in home.places.items()}

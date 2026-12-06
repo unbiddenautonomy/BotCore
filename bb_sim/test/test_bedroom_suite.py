@@ -151,3 +151,19 @@ def test_clutter_extends_the_room_and_keeps_its_places_clear():
     for name in visits:
         gap, nearest = clutter.clearance(footprint(clutter.places[name], LENGTH, WIDTH))
         assert gap >= GAP, f'{name} is {gap:.3f} m from {nearest}'
+
+
+def test_overhangs_go_into_the_nav_map_and_lidar_shapes_do_not():
+    # An empty SLAM grid in the start frame, covering the bedroom.
+    grid = np.zeros((200, 200), dtype=np.int16)
+    origin = (-5.0, -5.0)
+    out = map_compare.add_overhangs(grid, 0.05, origin, HOME.start_pose, HOME, LIDAR_HEIGHT, 1.22)
+
+    def cell(x, y):
+        local = map_compare.to_frame(HOME.start_pose, (x, y, 0.0))
+        return out[int((local[1] - origin[1]) / 0.05), int((local[0] - origin[0]) / 0.05)]
+    assert cell(2.7, 9.6) == 100      # the bed's edge, above its inset plinth
+    assert cell(4.3, 9.1) == 100      # the TV bench
+    assert cell(0.9, 5.5) == 100      # the window bench
+    assert cell(3.5, 8.9) == 0        # the floor between the bed and the TV bench
+    assert cell(5.47, 3.83) == 0      # the fridge stands on the floor: the lidar maps it

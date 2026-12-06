@@ -89,7 +89,7 @@ jobs:
             [ $run = clutter ] && home="$share/${HOME_FILE%.yaml}_clutter.yaml"
             echo "::group::Localise: $run"
             setsid ros2 launch bb_bringup mock_robot.launch.py home:="$home" nav:=true \
-              control:=auto odom_error:=true lidar_noise:=0.01 map:="$map/slam_map.yaml" \
+              control:=auto odom_error:=true lidar_noise:=0.01 map:="$map/nav_map.yaml" \
               keepout_mask:="$map/keepout.yaml" places:="$map/slam_places.yaml" \
               posegraph:="$map/room" > localize_$run.log 2>&1 &
             launch=$!
@@ -100,8 +100,9 @@ jobs:
             kill -KILL -- -$launch 2>/dev/null || true
             echo "::endgroup::"
             # What Nav2 said, and the images, to read from the log alone.
-            grep -E "planner_server|controller_server|bt_navigator|go_to_place" localize_$run.log \
-              | grep -E "WARN|ERROR" | tail -40 || true
+            grep -E "planner_server|controller_server|bt_navigator|go_to_place|collision_monitor" \
+              localize_$run.log | grep -vE "goal checker|progress checker" \
+              | grep -iE "WARN|ERROR|collision_monitor.*(stop|slow|approach|limit)" | tail -60 || true
             for png in tour/localize_$run/*.png; do
               [ -f "$png" ] || continue
               echo "PNG_BASE64_BEGIN $png"; base64 -w0 "$png"; echo; echo "PNG_BASE64_END"

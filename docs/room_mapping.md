@@ -84,9 +84,9 @@ The run also saves the pose graph. To check that the robot keeps its place in th
 ```bash
 ros2 launch bb_bringup mock_robot.launch.py home:=$PWD/bb_sim/homes/my_room_clutter.yaml \
     nav:=true control:=auto odom_error:=true lidar_noise:=0.01 \
-    map:=$PWD/tour/map/slam_map.yaml keepout_mask:=$PWD/tour/map/keepout.yaml \
+    map:=$PWD/tour/map/nav_map.yaml keepout_mask:=$PWD/tour/map/keepout.yaml \
     places:=$PWD/tour/map/slam_places.yaml posegraph:=$PWD/tour/map/room
 ros2 run bb_sim room_tour localize bb_sim/homes/my_room_clutter.yaml tour/localize
 ```
 
-GoToPlace visits each place in turn. `localize.png` shows the true path in blue and where the robot thought it was in orange. The pass marks are the home's `tour_checks:`. The **Simulated room tour** workflow runs both steps in CI and uploads the results.
+Nav2 plans on `nav_map.yaml`: the SLAM map with the overhangs drawn in (furniture whose underside is above the lidar, such as a bed on a plinth or a wall-hung TV bench). The lidar sees under them, so SLAM leaves them out, and the range sensors alone see them too late and too wide to plan round. On the robot you mark them once on the saved map. GoToPlace visits each place in turn. `localize.png` shows the true path in blue and where the robot thought it was in orange. The pass marks are the home's `tour_checks:`. The **Simulated room tour** workflow runs both steps in CI and uploads the results.
