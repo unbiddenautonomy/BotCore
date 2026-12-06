@@ -23,6 +23,7 @@ The readable summary of how components talk. The interface files in `bb_interfac
 | `/plan/mode` | `bb_interfaces/Mode` | supervisor | Latched |
 | `/hmi/teleop` | `bb_interfaces/TeleopIntent` | hand input adapter | 50 Hz. Silence for 0.1 s reads as hold false |
 | `/hmi/say` | `std_msgs/String` | any | Served by the HMI hub |
+| `/hmi/heard` | `bb_interfaces/Heard` | voice pipeline, phone page | What a person said or typed, for language to goal. The stop word never comes here |
 | `/sense/tray` | `bb_interfaces/TrayState` | safety bridge | |
 | `/sense/battery` | `sensor_msgs/BatteryState` | safety bridge | |
 | `/sense/rangers/r<row>c<col>` | `sensor_msgs/Range` | safety bridge | Row 0 is lowest, column 0 is leftmost |
@@ -51,6 +52,7 @@ Each topic has exactly one publisher. All are `geometry_msgs/TwistStamped`. CI c
 | `/act/go_to_place` | `GoToPlace` | `bb_skills` | Real. UNSUPPORTED when Nav2 is not running |
 | `/act/stow` | `Stow` | `bb_skills` | Real: `arm_skills` |
 | `/act/set_height` | `SetHeight` | `bb_skills` | Real: `arm_skills` |
+| `/act/perform` | `Perform` | `bb_skills` | Real: `arm_skills` |
 | `/act/pick` | `Pick` | `bb_skills` | UNSUPPORTED |
 | `/act/place` | `Place` | `bb_skills` | UNSUPPORTED |
 | `/act/tray_transfer` | `TrayTransfer` | `bb_skills` | UNSUPPORTED |
@@ -69,6 +71,8 @@ Each topic has exactly one publisher. All are `geometry_msgs/TwistStamped`. CI c
 Arm motion uses the standard `FollowJointTrajectory` action on `arm_controller` and `lift_controller`. The gripper uses `control_msgs/ParallelGripperCommand` on `/gripper_controller/gripper_cmd`.
 
 Nothing switches controllers. MoveIt, the skills and MoveIt Servo (on `/arm_controller/joint_trajectory`) all use the same trajectory controllers. A soft hold is cancelling the running `FollowJointTrajectory` goal, after which the controller holds where it is.
+
+`Perform` plays a routine from `routines` in `robot.yaml` (a dance, a wave, a namaste): arm poses, turns of the base on the spot on `/act/cmd_vel/skill`, and pauses, from stow and back to stow. An unknown routine returns NOT_FOUND, a body with no arm UNSUPPORTED, and a turn held up by the collision monitor BLOCKED.
 
 `SetHeight` takes a preset name from `height_presets` in `robot.yaml` (lift joint positions) or `height_m`, the height of the bottom of the arm base plate above the floor. An unknown preset returns NOT_FOUND, a height outside the travel UNREACHABLE, and a body with no lift UNSUPPORTED.
 

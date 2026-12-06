@@ -1,0 +1,10 @@
+# Play a short set routine, such as a dance, a wave or a namaste. Served on /act/perform.
+# The routines are in robot.yaml; each starts and ends with the arm stowed.
+
+string routine  # A routine name from robot.yaml.
+---
+uint8 code     # A SkillCode constant.
+string detail
+---
+string phase     # Current phase of the skill, such as approach or lift.
+float32 progress # 0..1 within the whole skill.

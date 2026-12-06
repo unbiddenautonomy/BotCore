@@ -1,22 +1,26 @@
 """
-Contract test of /act/set_height and /act/stow on the mock robot.
+Contract test of /act/set_height, /act/stow and /act/perform on the mock robot.
 
 It checks every result code the two skills claim: SUCCESS for each preset and for
 a height, NOT_FOUND for an unknown preset, UNREACHABLE past the travel, a pause
 and resume when motion enable drops, PREEMPTED on cancel, and SAFETY_STOP after
 30 s without motion enable. Stow must leave every arm frame inside the footprint
 (bb_description/test/test_reach.py checks the full collision geometry).
+Perform plays the wave and the dance to SUCCESS, ending stowed and, for the dance,
+facing where it started, and returns NOT_FOUND for an unknown routine.
 The lift runs at 0.1 m/s here so the test stays short; the body's real speed is
 in robot.yaml.
 """
+import math
 import os
 import sys
 import time
 import unittest
 
 from action_msgs.msg import GoalStatus
-from bb_interfaces.action import SetHeight, Stow
+from bb_interfaces.action import Perform, SetHeight, Stow
 from bb_interfaces.msg import Mode, SkillCode
+from nav_msgs.msg import Odometry
 import pytest
 import rclpy
 from rclpy.time import Time
@@ -45,6 +49,13 @@ class TestArmSkills(unittest.TestCase):
         cls.skills = SkillClient('test_arm_skills')
         cls.tf = Buffer()
         cls.tf_listener = TransformListener(cls.tf, cls.skills.node)
+        cls.yaw = None
+        cls.skills.node.create_subscription(Odometry, '/odom', cls._on_odom, 10)
+
+    @classmethod
+    def _on_odom(cls, msg):
+        q = msg.pose.pose.orientation
+        cls.yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
     @classmethod
     def tearDownClass(cls):
@@ -152,3 +163,38 @@ class TestArmSkills(unittest.TestCase):
         self.assertEqual(status, GoalStatus.STATUS_ABORTED)
         self.assertGreater(time.monotonic() - start, 29.0)
         self.assertAlmostEqual(self.lift(), 0.0, delta=0.002)
+
+    def assertStowed(self):
+        self.skills.spin_for(0.5)
+        for name, value in zip(ARM_JOINTS, ROBOT['arm_poses']['stow']):
+            self.assertAlmostEqual(self.skills.joints[name], value, delta=0.03, msg=name)
+
+    def test_7_perform_plays_routines_and_ends_stowed(self):
+        status, result = self.skills.run(Perform, '/act/perform', Perform.Goal(routine='wave'),
+                                         timeout=90.0)
+        self.assertCode(result, SkillCode.SUCCESS)
+        self.assertEqual(status, GoalStatus.STATUS_SUCCEEDED)
+        self.assertStowed()
+
+        self.assertTrue(self.skills.spin_for(5.0, lambda: self.yaw is not None), 'no /odom')
+        start = self.yaw
+        turns = []
+        handle = self.skills.send(Perform, '/act/perform', Perform.Goal(routine='dance'))
+        finished = handle.get_result_async()
+        while not finished.done():
+            self.skills.spin_for(0.1)
+            turns.append(math.atan2(math.sin(self.yaw - start), math.cos(self.yaw - start)))
+            self.assertLess(len(turns), 1200, 'the dance did not finish in 120 s')
+        status, result = finished.result().status, finished.result().result
+        self.assertCode(result, SkillCode.SUCCESS)
+        self.assertGreater(max(turns), 0.4, 'the dance did not turn left')
+        self.assertLess(min(turns), -0.4, 'the dance did not turn right')
+        self.skills.spin_for(1.0)
+        end = math.atan2(math.sin(self.yaw - start), math.cos(self.yaw - start))
+        self.assertLess(abs(end), 0.1, 'the dance did not end facing where it started')
+        self.assertStowed()
+
+        status, result = self.skills.run(Perform, '/act/perform',
+                                         Perform.Goal(routine='moonwalk'))
+        self.assertCode(result, SkillCode.NOT_FOUND)
+        self.assertEqual(status, GoalStatus.STATUS_ABORTED)
