@@ -57,6 +57,9 @@ def launch_setup(context):
     nav = LaunchConfiguration('nav').perform(context) == 'true'
     slam = LaunchConfiguration('slam').perform(context) == 'true'
     lidar_noise = float(LaunchConfiguration('lidar_noise').perform(context))
+    extra_servers = [name.strip() for name in
+                     LaunchConfiguration('real_servers').perform(context).split(',')
+                     if name.strip()]
     with open(robot_yaml) as stream:
         robot = yaml.safe_load(stream)
     arm, lift = robot['body']['arm'], robot['body']['lift']
@@ -145,7 +148,7 @@ def launch_setup(context):
         Node(
             package='bb_testing',
             executable='stub_servers',
-            parameters=[{'skip': REAL_SERVERS}],
+            parameters=[{'skip': REAL_SERVERS + extra_servers}],
             output='screen',
         ),
         # The simulated home's places stand in for the saved places of the real home.
@@ -202,5 +205,9 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'lidar_noise', default_value='0.0',
             description='Standard deviation in metres of the simulated lidar ranges.'),
+        DeclareLaunchArgument(
+            'real_servers', default_value='',
+            description='More servers, comma separated, that a launch file around this one runs '
+                        'itself, so their stubs stay off (Bhidu serves /hmi/ask_user).'),
         OpaqueFunction(function=launch_setup),
     ])
