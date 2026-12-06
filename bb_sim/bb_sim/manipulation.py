@@ -48,7 +48,15 @@ GRID_TOL = 0.03       # m. A grid pose this close seeds the solver.
 SOLVE_TOL = 0.005     # m tool point error accepted.
 FURNITURE_MARGIN = 0.01  # m arm parts keep from furniture and walls.
 SUPPORT_SINK = 0.005  # m the jaws may press into the surface they pick from.
-PAYLOAD = 0.25        # kg the arm lifts at reach. PLACEHOLDER, measured at the phase 6 gate.
+# The gripper's size and payload come from robot.yaml, so a new gripper is a config edit.
+_GRIPPER = yaml.safe_load(ROBOT_YAML.read_text()).get('gripper', {})
+JAW_MAX = float(_GRIPPER.get('max_opening', grasp_rule.JAW_MAX))
+FINGER_LENGTH = float(_GRIPPER.get('finger_length', 0.06))
+FINGER_THICK = float(_GRIPPER.get('finger_thickness', 0.012))
+FINGER_WIDTH = float(_GRIPPER.get('finger_width', 0.025))
+PALM = tuple(float(v) for v in _GRIPPER.get('palm', (0.05, 0.06)))
+NEIGHBOUR_GAP = 0.005  # m the open fingers and palm keep from other objects.
+PAYLOAD = float(_GRIPPER.get('payload', 0.25))  # kg the arm lifts at reach.
 
 
 # ---------------------------------------------------------------------------------------
@@ -371,6 +379,14 @@ class Shapes:
         return float(best_vertex[j]), self.names[self.vertex_owner[j]]
 
 
+def _inside_convex(points, outline):
+    """(N,) bool: points inside a convex outline."""
+    shape = np.asarray(outline, dtype=float)
+    r, s = shape, np.roll(shape, -1, axis=0)
+    signs = _cross2(r[:, None], s[:, None], np.asarray(points)[None]) >= 0
+    return signs.all(axis=0) | (~signs).all(axis=0)
+
+
 def _cross2(o, a, b):
     return (a[..., 0] - o[..., 0]) * (b[..., 1] - o[..., 1]) - \
         (a[..., 1] - o[..., 1]) * (b[..., 0] - o[..., 0])
@@ -392,13 +408,18 @@ class Scene:
     def __init__(self, home, items):
         self.home = home
         self.boxes = {box['name']: box for box in home.boxes}
-        self.objects = [self._object(obj) for obj in items.get('objects', [])]
+        self.objects, self.by_name = [], {}
+        for obj in items.get('objects', []):
+            obj = self._object(obj)
+            self.objects.append(obj)
+            self.by_name[obj['name']] = obj
         self.fixtures = list(items.get('fixtures', []))
         geo = yaml.safe_load(ROBOT_YAML.read_text())['geometry']
         self.length, self.width = geo['footprint_length'], geo['footprint_width']
         self.shapes = Shapes(home.outlines())
         self.floor_items = Shapes([(obj['name'], self.outline(obj)) for obj in self.objects
-                                   if obj['surface'] == 'floor'])
+                                   if obj['furniture'] == 'floor'
+                                   and obj['surface'] == 'floor'])
         self.zones = Shapes([(zone['name'], zone['polygon']) for zone in home.keepout]) \
             if home.keepout else None
         self._indoor_mask()
@@ -435,10 +456,39 @@ class Scene:
         return cls(Home.load(HOMES / home), yaml.safe_load((HOMES / items).read_text()))
 
     def _object(self, obj):
+        """
+        Set an object's bottom height from what it rests on.
+
+        That is the floor, a furniture box, or another object listed before it.
+        """
         obj = dict(obj)
         obj.setdefault('yaw', 0.0)
-        obj['z'] = 0.0 if obj['surface'] == 'floor' else float(self.boxes[obj['surface']]['z'][1])
+        surface = obj['surface']
+        if surface == 'floor':
+            obj['z'], obj['furniture'] = 0.0, 'floor'
+        elif surface in self.boxes:
+            obj['z'], obj['furniture'] = float(self.boxes[surface]['z'][1]), surface
+        else:
+            below = self.by_name[surface]
+            obj['z'] = below['z'] + grasp_rule.height(below)
+            obj['furniture'] = below['furniture']
         return obj
+
+    def prism(self, obj, grow=0.0):
+        """Return an object's floor outline and height band, for clearance checks."""
+        return self.outline(obj, grow), (obj['z'], obj['z'] + grasp_rule.height(obj))
+
+    def supports(self, name):
+        """Names of the objects under the named one, nearest first."""
+        out, surface = [], self.by_name[name]['surface']
+        while surface in self.by_name:
+            out.append(surface)
+            surface = self.by_name[surface]['surface']
+        return out
+
+    def resting_on(self, name, present):
+        """Names of present objects that rest on the named one."""
+        return [other for other in present if self.by_name[other]['surface'] == name]
 
     def outline(self, obj, grow=0.0):
         """Floor outline of an object (a cylinder as an octagon round it)."""
@@ -471,9 +521,14 @@ class Scene:
                 return False, f'on {nearest}'
         return True, ''
 
-    def arm_hits(self, points, ignore=(), support=None):
-        """Name of the first furniture box or wall any arm point (map frame) is inside."""
+    def arm_hits(self, points, ignore=(), support=None, objects=()):
+        """Name of the first furniture box, wall or listed object an arm point is inside."""
         everything = np.vstack(list(points.values()))
+        for name in objects:
+            outline, (bottom, top) = self.prism(self.by_name[name])
+            near = (everything[:, 2] > bottom) & (everything[:, 2] < top + FURNITURE_MARGIN)
+            if near.any() and _inside_convex(everything[near, :2], outline).any():
+                return name
         for name, box in self.boxes.items():
             if name in ignore:
                 continue
@@ -508,17 +563,17 @@ class Scene:
 # Picking
 
 
-def approach_poses(scene, obj):
+def approach_poses(scene, obj, skip=()):
     """
     Return parked base poses facing an object, nearest first.
 
     Each heads straight at it from the open floor, backed off until clear, plus small
     sideways shifts.
     """
-    if obj['surface'] == 'floor':
+    if obj['furniture'] == 'floor':
         headings = np.arange(16) * math.pi / 8
     else:
-        yaw = float(scene.boxes[obj['surface']].get('yaw', 0.0))
+        yaw = float(scene.boxes[obj['furniture']].get('yaw', 0.0))
         headings = [yaw + k * math.pi / 2 for k in range(4)]
     poses = []
     for heading in headings:
@@ -531,45 +586,144 @@ def approach_poses(scene, obj):
                 corners = footprint(pose, scene.length, scene.width)
                 if polygon_gap(corners, scene.outline(obj)) < ITEM_GAP:
                     continue
-                if scene.base_clear(pose)[0]:
+                if scene.base_clear(pose, skip)[0]:
                     poses.append((math.hypot(shift, back) + 0.05 * abs(shift), pose))
                     break
     poses.sort(key=lambda item: item[0])
     return [pose for _, pose in poses]
 
 
-def plan_pick(scene, arm, obj, tries=12):
-    """Plan a pick: {'status', 'reason', 'base', 'grasp', 'lift', 'q'}."""
+def plan_pick(scene, arm, obj, tries=12, present=None):
+    """
+    Plan a pick: {'status', 'reason', 'base', 'grasp', 'lift', 'q'}.
+
+    present names the objects still in the room (all of them by default). Each other
+    present object is an obstacle for the fingers, the palm and the arm, and one resting
+    on this object blocks it outright. When only neighbours stand in the way, the status
+    is 'blocked' and the reason names the first of them.
+    """
+    present = set(scene.by_name) if present is None else set(present)
+    others = sorted(present - {obj['name']})
+    on_top = scene.resting_on(obj['name'], others)
+    if on_top:
+        return {'status': 'blocked', 'reason': f'under {", ".join(on_top)}',
+                'blockers': on_top}
+    gone = set(scene.by_name) - present
+    plan = _plan_pick(scene, arm, obj, tries, others, gone)
+    if plan['status'] in ('pick', 'too heavy', 'no grasp') or not others:
+        return plan
+    # Would it work with the others gone? If not, the object's own reason comes first.
+    below = scene.supports(obj['name'])
+    alone = _plan_pick(scene, arm, obj, tries, below, gone | (set(others) - set(below)))
+    if alone['status'] != 'pick':
+        # Keep only the verdict: its base pose and grasp assumed the others gone.
+        return {key: alone[key] for key in ('status', 'reason') if key in alone}
+    blockers = list(plan.get('blockers') or [])
+    corners = footprint(alone['base'], scene.length, scene.width)
+    for name in set(others) - set(below):
+        other = scene.by_name[name]
+        if other['surface'] == 'floor' and \
+                polygon_gap(corners, scene.outline(other)) < ITEM_GAP:
+            blockers.append(name)
+    blockers = sorted(set(blockers))
+    if plan['status'] == 'no base pose' or not plan.get('blockers'):
+        reason = f'no room to park: {", ".join(blockers)} in the way' if blockers \
+            else plan['reason']
+    else:
+        reason = plan['reason']
+    return {'status': 'blocked', 'reason': reason, 'blockers': blockers}
+
+
+def _plan_pick(scene, arm, obj, tries, others, gone):
     if obj['mass'] > PAYLOAD:
         heavy = f'too heavy: {obj["mass"]:.2f} kg over the {PAYLOAD:.2f} kg payload'
     else:
         heavy = ''
-    best, why = None, ''
-    poses = approach_poses(scene, obj)
+    best, why, blockers = None, '', []
+    poses = approach_poses(scene, obj, skip=gone | {obj['name']})
+    poses = [pose for pose in poses if scene.base_clear(pose, gone)[0]]
     if not poses:
         return {'status': 'no base pose', 'reason': 'no clear place to park facing it'}
     for pose in poses[:tries]:
         shoulder = to_map(pose, arm.pan_origin[None, :])[0]
         bearing = math.atan2(obj['at'][1] - shoulder[1], obj['at'][0] - shoulder[0])
-        grasps, reason = grasp_rule.grasps(obj, bearing)
+        grasps, reason = grasp_rule.grasps(obj, bearing, jaw_max=JAW_MAX)
         if not grasps:
             return {'status': 'no grasp', 'reason': reason}
         for grasp in grasps:
-            result, fail = _try_grasp(scene, arm, obj, pose, grasp)
+            hit = _gripper_hits(scene, grasp, others, obj)
+            if hit:
+                why = why or f'{grasp["kind"]} grasp: fingers meet {hit}'
+                blockers.append(hit)
+                continue
+            result, fail = _try_grasp(scene, arm, obj, pose, grasp, others=others)
             if result and (best is None or (result['score'], -result['lift']) >
                            (best['score'], -best['lift'])):
                 best = result
+            if fail.split(' meets ')[-1] in scene.by_name:
+                blockers.append(fail.split(' meets ')[-1])
             why = why or fail
         if best is not None:
             break
     if best is None:
-        return {'status': 'out of reach', 'reason': why or 'no arm pose reaches it'}
+        return {'status': 'out of reach', 'reason': why or 'no arm pose reaches it',
+                'blockers': sorted(set(blockers))}
     best['status'] = 'too heavy' if heavy else 'pick'
     best['reason'] = heavy
     return best
 
 
-def _try_grasp(scene, arm, obj, pose, grasp, heights=8):
+def gripper_boxes(grasp, offset=0.0):
+    """
+    Return the open gripper as boxes (outline, (bottom, top)) in the map.
+
+    Two fingers either side of the tool point along the jaw direction, and the palm
+    behind them, moved back along the gripper axis by offset (the approach).
+    """
+    axis = np.asarray(grasp['axis'], dtype=float)
+    p = np.asarray(grasp['position'], dtype=float) - axis * offset
+    jaw = np.array([math.cos(grasp['jaw_yaw']), math.sin(grasp['jaw_yaw']), 0.0])
+    half_open = grasp['width'] / 2.0 + FINGER_THICK / 2.0
+    boxes = []
+    if axis[2] < -0.5:      # straight down: vertical fingers under a palm
+        for sign in (-1.0, 1.0):
+            centre = p + jaw * sign * half_open
+            boxes.append((footprint((centre[0], centre[1], grasp['jaw_yaw']),
+                                    FINGER_THICK, FINGER_WIDTH),
+                          (p[2], p[2] + FINGER_LENGTH)))
+        boxes.append((footprint((p[0], p[1], grasp['jaw_yaw']),
+                                grasp['width'] + 2 * FINGER_THICK, PALM[0]),
+                      (p[2] + FINGER_LENGTH, p[2] + FINGER_LENGTH + PALM[1])))
+    else:                   # level: fingers reach forward from a palm behind them
+        heading = math.atan2(axis[1], axis[0])
+        for sign in (-1.0, 1.0):
+            centre = p + jaw * sign * half_open - axis * FINGER_LENGTH / 2.0
+            boxes.append((footprint((centre[0], centre[1], heading),
+                                    FINGER_LENGTH, FINGER_THICK),
+                          (p[2] - FINGER_WIDTH / 2.0, p[2] + FINGER_WIDTH / 2.0)))
+        centre = p - axis * (FINGER_LENGTH + PALM[1] / 2.0)
+        boxes.append((footprint((centre[0], centre[1], heading), PALM[1],
+                                grasp['width'] + 2 * FINGER_THICK),
+                      (p[2] - PALM[0] / 2.0, p[2] + PALM[0] / 2.0)))
+    return boxes
+
+
+def _gripper_hits(scene, grasp, others, target):
+    """Name of the first other object the open gripper meets on its way in, if any."""
+    prisms = [(name, scene.prism(scene.by_name[name])) for name in others
+              if name != target['surface']]
+    if not prisms:
+        return None
+    for offset in np.arange(0.0, PRE_GRASP + 1e-9, 0.02):
+        for outline, (bottom, top) in gripper_boxes(grasp, offset):
+            for name, (shape, (low, high)) in prisms:
+                if bottom < high and top > low and \
+                        polygon_gap(outline, shape) < NEIGHBOUR_GAP:
+                    return name
+    return None
+
+
+def _try_grasp(scene, arm, obj, pose, grasp, heights=8, others=()):
     """
     Try carriage heights from the lowest up.
 
@@ -581,7 +735,8 @@ def _try_grasp(scene, arm, obj, pose, grasp, heights=8):
     _, found = arm.candidates(target, axis, GRASP_TILT)
     if not found:
         return None, f'{grasp["kind"]} grasp out of reach'
-    support = None if obj['surface'] == 'floor' else obj['surface']
+    support = None if obj['furniture'] == 'floor' else obj['furniture']
+    obstacles = [name for name in others if name != obj['surface']]
     lifts = []
     for _, lift in found:
         if all(abs(lift - other) >= 0.03 for other in lifts):
@@ -603,13 +758,47 @@ def _try_grasp(scene, arm, obj, pose, grasp, heights=8):
         if not ok:
             continue
         points = {link: to_map(pose, p) for link, p in arm.points(q, lift).items()}
-        hit = scene.arm_hits(points, support=support)
+        hit = scene.arm_hits(points, support=support, objects=obstacles)
         if hit:
             fail = f'{grasp["kind"]} grasp: arm meets {hit}'
             continue
         return {'base': tuple(float(v) for v in pose), 'grasp': grasp, 'lift': round(lift, 3),
                 'q': [round(float(v), 3) for v in q], 'score': grasp['score']}, ''
     return None, fail
+
+
+def clear_cluster(scene, arm, names, present=None):
+    """
+    Plan the order to pick a cluster of objects, a round at a time.
+
+    Each round picks every object that can be picked with the others still there, best
+    reached first, then plans the rest again. Objects that are too heavy or have no grasp
+    stay, as obstacles. Returns (rounds, left): rounds is a list of lists of
+    (name, plan), and left maps each object never picked to its last plan.
+    """
+    present = set(scene.by_name) if present is None else set(present)
+    waiting = [name for name in names if name in present]
+    rounds = []
+    while waiting:
+        plans = {name: plan_pick(scene, arm, scene.by_name[name], present=present)
+                 for name in waiting}
+        ready = [name for name in waiting if plans[name]['status'] == 'pick']
+        if not ready:
+            return rounds, plans
+        ready.sort(key=lambda name: -plans[name]['score'])
+        rounds.append([(name, plans[name]) for name in ready])
+        present -= set(ready)
+        waiting = [name for name in waiting if name not in ready]
+    return rounds, {}
+
+
+def clusters(scene):
+    """Return the objects of each named cluster, in the items file's order."""
+    out = {}
+    for obj in scene.objects:
+        if obj.get('cluster'):
+            out.setdefault(obj['cluster'], []).append(obj['name'])
+    return out
 
 
 # ---------------------------------------------------------------------------------------
@@ -948,12 +1137,16 @@ def _verify(scene, arm, motion, result, ignore):
 # Report
 
 
-def plan_all(scene=None, arm=None):
+def plan_all(scene=None, arm=None, doors=False):
+    """Plan every pick with everything in place, clear each cluster, and open the doors."""
     scene = scene or Scene.load()
     arm = arm or Arm()
     picks = {obj['name']: plan_pick(scene, arm, obj) for obj in scene.objects}
-    opens = {fixture['name']: plan_fixture(scene, arm, fixture) for fixture in scene.fixtures}
-    return scene, picks, opens
+    cleared = {name: clear_cluster(scene, arm, names)
+               for name, names in clusters(scene).items()}
+    opens = {fixture['name']: plan_fixture(scene, arm, fixture)
+             for fixture in scene.fixtures} if doors else {}
+    return scene, picks, cleared, opens
 
 
 def _pose_text(pose):
@@ -967,7 +1160,7 @@ def _amount(plan, value):
     return f'{value:.0f}°' if plan['unit'] == '°' else f'{value * 100:.0f} cm'
 
 
-def markdown(scene, picks, opens):
+def markdown(scene, picks, cleared, opens):
     """Return the two tables in docs/picking_and_opening.md."""
     lines = ['| Object | On | Result | Base (x, y, heading) | Grasp | Carriage | Note |',
              '|---|---|---|---|---|---|---|']
@@ -980,6 +1173,16 @@ def markdown(scene, picks, opens):
         lines.append(f'| {obj["name"]} | {obj["surface"]} | {plan["status"]} | '
                      f'{_pose_text(plan.get("base"))} | {grasp_text} | {lift} | '
                      f'{plan.get("reason", "")} |')
+    lines += ['', '| Cluster | Round 1 | Later rounds | Left, and why |', '|---|---|---|---|']
+    for cluster, (rounds, left) in cleared.items():
+        first = ', '.join(name for name, _ in rounds[0]) if rounds else ''
+        later = '<br>'.join(f'{i + 2}: ' + ', '.join(name for name, _ in r)
+                            for i, r in enumerate(rounds[1:]))
+        stay = '<br>'.join(f'{name}: {plan["reason"] or plan["status"]}'
+                           for name, plan in left.items())
+        lines.append(f'| {cluster} | {first} | {later} | {stay} |')
+    if not opens:
+        return '\n'.join(lines)
     lines += ['', '| Fixture | Result | Stages: what the hand does, from where (x, y, heading), '
               'carriage | Note |', '|---|---|---|---|']
     for fixture in scene.fixtures:
@@ -1018,12 +1221,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--markdown', action='store_true', help='print the tables')
     parser.add_argument('--yaml', help='write every plan to this file')
+    parser.add_argument('--doors', action='store_true', help='also plan the doors')
     args = parser.parse_args()
-    scene, picks, opens = plan_all()
+    scene, picks, cleared, opens = plan_all(doors=args.doors)
     if args.yaml:
         Path(args.yaml).write_text(to_yaml(picks, opens))
     if args.markdown:
-        print(markdown(scene, picks, opens))
+        print(markdown(scene, picks, cleared, opens))
     elif not args.yaml:
         print(to_yaml(picks, opens))
 

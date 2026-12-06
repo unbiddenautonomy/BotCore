@@ -107,6 +107,13 @@ def grasps(obj, bearing, jaw_max=JAW_MAX):
         score = 0.6 + 0.3 * (1.0 - narrow / jaw_max) - (0.3 if tall else 0.0)
         out.append({'kind': 'top', 'position': (x, y, z), 'axis': down,
                     'jaw_yaw': narrow_yaw, 'width': narrow + JAW_MARGIN, 'score': score})
+        # Turned a quarter, the fingers land on the other two sides: a second choice
+        # when a neighbour stands where the first pair of fingers would go.
+        wide = max(along, across)
+        if wide <= open_max:
+            out.append({'kind': 'top', 'position': (x, y, z), 'axis': down,
+                        'jaw_yaw': narrow_yaw + math.pi / 2.0, 'width': wide + JAW_MARGIN,
+                        'score': score - 0.05 - 0.3 * (wide - narrow) / jaw_max})
 
     side = width_seen(obj, bearing)
     if h >= MIN_SIDE_HEIGHT and side <= open_max:
