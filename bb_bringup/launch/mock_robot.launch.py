@@ -8,9 +8,11 @@ that has no real server yet. The supervisor, the teleop mapper and the base
 command chain (arbiter, range memory, collision monitor) are the real ones, and
 so are place memory and GoToPlace. A real component replaces its stand-in here.
 
-nav:=true adds Nav2, with a map and a keep-out mask made from the simulated home,
+nav:=true adds Nav2, with a map and a keep-out mask made from the simulated home
+(what the lidar sees, and the furniture above it that the saved map marks by hand),
 and the simulator's perfect map -> odom transform. slam:=true adds slam_toolbox
-in mapping mode instead of that transform.
+in mapping mode instead of that transform, and posegraph:=<file> slam_toolbox in
+localisation mode. odom_error:=true and lidar_noise:=<m> make the sensors less perfect.
 """
 import os
 import tempfile
@@ -27,6 +29,11 @@ import yaml
 # Real servers that have replaced their stub. Add a name from docs/contracts.md
 # here when its server lands.
 REAL_SERVERS = ['/act/stow', '/act/set_height', '/act/go_to_place', '/perceive/get_place']
+
+# odom_error:=true. A cheap encoder base: wheels that over-read distance by 2 % and turns
+# by 4 % (wheel track and diameter a little off), and random slip.
+ODOM_ERROR = {'odom_scale_error': 0.02, 'odom_turn_error': 0.04,
+              'odom_slip': 0.01, 'odom_slip_yaw': 0.01}
 
 
 def controller_params(robot, controllers_path):
@@ -56,6 +63,12 @@ def launch_setup(context):
     nav = LaunchConfiguration('nav').perform(context) == 'true'
     slam = LaunchConfiguration('slam').perform(context) == 'true'
     lidar_noise = float(LaunchConfiguration('lidar_noise').perform(context))
+    odom_error = LaunchConfiguration('odom_error').perform(context) == 'true'
+    nav_map = LaunchConfiguration('map').perform(context)
+    keepout = LaunchConfiguration('keepout_mask').perform(context)
+    places = LaunchConfiguration('places').perform(context) or home
+    posegraph = LaunchConfiguration('posegraph').perform(context)
+    localize = bool(posegraph)
     with open(robot_yaml) as stream:
         robot = yaml.safe_load(stream)
     arm, lift = robot['body']['arm'], robot['body']['lift']
@@ -105,8 +118,9 @@ def launch_setup(context):
         Node(
             package='bb_sim',
             executable='home_sim',
-            parameters=[{'home': home, 'robot_yaml': robot_yaml, 'publish_map_tf': not slam,
-                         'range_noise': lidar_noise}],
+            parameters=[{'home': home, 'robot_yaml': robot_yaml,
+                         'publish_map_tf': not (slam or localize),
+                         'range_noise': lidar_noise, **(ODOM_ERROR if odom_error else {})}],
             output='screen',
         ),
         Node(
@@ -151,7 +165,7 @@ def launch_setup(context):
         Node(
             package='bb_perception',
             executable='place_memory',
-            parameters=[{'places_file': home}],
+            parameters=[{'places_file': places}],
             output='screen',
         ),
         Node(
@@ -161,16 +175,25 @@ def launch_setup(context):
         ),
     ]
     if nav:
-        from bb_sim.home import Home
-        from bb_sim.map_export import export
-        map_yaml, mask_yaml = export(
-            Home.load(home), tempfile.mkdtemp(prefix='bb_map_'),
-            float(robot['geometry']['lidar_height']))
+        if not nav_map:
+            from bb_sim.home import Home
+            from bb_sim.map_export import export
+            # The top range-sensor row stands for the robot's height, as in room_tour.
+            rangers = robot['rangers']
+            top = rangers['first_row_height'] + (rangers['rows'] - 1) * rangers['spacing']
+            nav_map, keepout = export(
+                Home.load(home), tempfile.mkdtemp(prefix='bb_map_'),
+                float(robot['geometry']['lidar_height']), float(top))
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(bringup, 'launch', 'navigation.launch.py')),
             launch_arguments={
-                'robot_yaml': robot_yaml, 'map': map_yaml, 'keepout_mask': mask_yaml}.items()))
+                'robot_yaml': robot_yaml, 'map': nav_map, 'keepout_mask': keepout}.items()))
+    if localize:
+        actions.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(bringup, 'launch', 'localization.launch.py')),
+            launch_arguments={'posegraph': posegraph}.items()))
     if slam:
         actions.append(IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(bringup, 'launch', 'mapping.launch.py'))))
@@ -201,5 +224,21 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'lidar_noise', default_value='0.0',
             description='Standard deviation in metres of the simulated lidar ranges.'),
+        DeclareLaunchArgument(
+            'odom_error', default_value='false', choices=['true', 'false'],
+            description='Make the true motion drift from the wheel odometry, as on a real base.'),
+        DeclareLaunchArgument(
+            'map', default_value='',
+            description='Map for Nav2 (nav2_map_server YAML) in place of one made from the home.'),
+        DeclareLaunchArgument(
+            'keepout_mask', default_value='',
+            description='Keep-out mask that goes with map.'),
+        DeclareLaunchArgument(
+            'places', default_value='',
+            description='YAML file with the saved places, if not the home file.'),
+        DeclareLaunchArgument(
+            'posegraph', default_value='',
+            description='Localise with slam_toolbox in this saved pose graph (no extension), '
+                        'in place of the simulated map -> odom.'),
         OpaqueFunction(function=launch_setup),
     ])

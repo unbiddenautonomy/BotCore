@@ -2,8 +2,11 @@
 Write a home as Nav2 map files: the map the lidar would build, and a keep-out mask.
 
 The map holds what is present at the lidar's height, as a SLAM map of the home
-would. The mask marks each keep-out zone of the home as occupied, for Nav2's
-KeepoutFilter. Both are a PGM image with a YAML file, as nav2_map_server reads.
+would. Given the robot's height too, it also holds the overhangs: furniture whose
+underside is above the lidar but below the top of the robot, such as a table top,
+which the robot's saved map has marked by hand. The mask marks each keep-out zone
+of the home as occupied, for Nav2's KeepoutFilter. Both are a PGM image with a YAML
+file, as nav2_map_server reads.
 
 Usage: ros2 run bb_sim map_export <home.yaml> <output_dir> [lidar_height]
 """
@@ -11,7 +14,7 @@ import math
 import os
 import sys
 
-from bb_sim.home import Home
+from bb_sim.home import box_corners, Home
 import numpy as np
 import yaml
 
@@ -40,6 +43,19 @@ def occupancy(home, height, resolution=RESOLUTION, border=BORDER):
         rws = ((y1 + t * (y2 - y1) - origin_y) / resolution).astype(int)
         keep = (cols >= 0) & (cols < width) & (rws >= 0) & (rws < rows)
         grid[rws[keep], cols[keep]] = True
+    return grid
+
+
+def overhangs(home, low, high, resolution=RESOLUTION, border=BORDER):
+    """Return a boolean grid, like occupancy(), true under every box with low < bottom <= high."""
+    origin_x, origin_y, width, rows = grid_frame(home, resolution, border)
+    xs = origin_x + (np.arange(width) + 0.5) * resolution
+    ys = origin_y + (np.arange(rows) + 0.5) * resolution
+    px, py = np.meshgrid(xs, ys)
+    grid = np.zeros((rows, width), dtype=bool)
+    for box in home.boxes:
+        if low < float(box['z'][0]) <= high:
+            grid |= inside_polygon(px, py, box_corners(box))
     return grid
 
 
@@ -87,9 +103,12 @@ def write_map(directory, name, grid, home, resolution=RESOLUTION, border=BORDER)
     return path
 
 
-def export(home, directory, lidar_height):
-    """Write map.yaml and keepout.yaml for a home. Return their paths."""
-    return (write_map(directory, 'map', occupancy(home, lidar_height), home),
+def export(home, directory, lidar_height, robot_height=None):
+    """Write map.yaml and keepout.yaml for a home, with overhangs if robot_height. Return paths."""
+    grid = occupancy(home, lidar_height)
+    if robot_height is not None:
+        grid |= overhangs(home, lidar_height, robot_height)
+    return (write_map(directory, 'map', grid, home),
             write_map(directory, 'keepout', keepout_mask(home), home))
 
 

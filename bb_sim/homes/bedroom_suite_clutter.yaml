@@ -1,0 +1,26 @@
+# The bedroom suite on an ordinary day: things left on the floor that were not there when
+# the room was mapped. The localisation test maps bedroom_suite.yaml, then localises and
+# drives to places in this one, so the robot must keep its pose among unmapped objects and
+# plan round them. A walkway at least 1 m wide stays clear between them: the range sensors'
+# wide cones mark more than the object, so a narrower gap may close in the costmap.
+extends: bedroom_suite.yaml
+name: bedroom_suite_clutter
+
+boxes:
+  # A plastic chair pulled into the middle of the bedroom: thick legs below the seat.
+  - {name: plastic_chair_seat, centre: [3.75, 6.7], size: [0.46, 0.46], yaw: 0.3, z: [0.40, 0.45]}
+  - {name: plastic_chair_leg_1, centre: [3.60, 6.48], size: [0.07, 0.07], yaw: 0.3, z: [0.0, 0.40]}
+  - {name: plastic_chair_leg_2, centre: [3.97, 6.60], size: [0.07, 0.07], yaw: 0.3, z: [0.0, 0.40]}
+  - {name: plastic_chair_leg_3, centre: [3.53, 6.80], size: [0.07, 0.07], yaw: 0.3, z: [0.0, 0.40]}
+  - {name: plastic_chair_leg_4, centre: [3.90, 6.92], size: [0.07, 0.07], yaw: 0.3, z: [0.0, 0.40]}
+  # A bucket and a pile of laundry on the bedroom floor.
+  - {name: bucket, centre: [1.6, 7.3], size: [0.30, 0.30], yaw: 0.0, z: [0.0, 0.35]}
+  - {name: laundry_pile, centre: [2.0, 5.4], size: [0.60, 0.45], yaw: 0.4, z: [0.0, 0.20]}
+  # A school bag dropped by the landing.
+  - {name: school_bag, centre: [3.3, 4.35], size: [0.32, 0.18], yaw: 0.2, z: [0.0, 0.42]}
+  - {name: fan_base, centre: [7.0, 3.75], size: [0.34, 0.34], yaw: 0.0, z: [0.0, 0.06]}
+  - {name: fan_pole, centre: [7.0, 3.75], size: [0.04, 0.04], yaw: 0.0, z: [0.0, 1.10]}
+  - {name: fan_head, centre: [7.0, 3.75], size: [0.15, 0.42], yaw: 0.0, z: [1.0, 1.40]}
+  # A suitcase stood against the alcove's curtains, and a pedestal fan in its corner: a
+  # thin pole on a base too low for the lidar.
+  - {name: suitcase, centre: [6.5, 5.15], size: [0.45, 0.25], yaw: 0.0, z: [0.0, 0.65]}
