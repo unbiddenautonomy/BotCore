@@ -81,6 +81,41 @@ arm_poses:
   # height. test/test_reach.py checks the footprint and MoveIt's test checks collisions.
   stow: [-1.885, 0.087, 0.175, 1.222, 0.0]
 
+# Set routines for the Perform skill (/act/perform), played from the stow pose and back to it.
+# Each step is one of: arm: a pose as in arm_poses; turn: a turn of the base on the spot in
+# rad (+ is to the left); hold: a pause in s. The arm is raised through two folded poses, because
+# a straight move from stow to the raised pose swings the elbow past the deck edge.
+# test/test_reach.py checks that every arm part stays inside the footprint and above the deck,
+# clear of the mast, all along each move, at both ends of the carriage travel.
+routines:
+  wave:
+    - arm: [-1.885, -0.2, 0.175, 1.6, 0.0]    # fold the wrist in
+    - arm: [-1.885, -0.2, -1.4, 1.6, 0.0]     # raise the forearm
+    - arm: [-1.885, 0.05, -1.4, -0.3, 0.0]    # hand up
+    - arm: [-1.885, 0.05, -1.4, 0.3, 0.0]
+    - arm: [-1.885, 0.05, -1.4, -0.5, 0.0]
+    - arm: [-1.885, 0.05, -1.4, 0.3, 0.0]
+    - arm: [-1.885, 0.05, -1.4, -0.5, 0.0]
+    - arm: [-1.885, 0.05, -1.4, -0.3, 0.0]
+    - arm: [-1.885, -0.2, -1.4, 1.6, 0.0]
+    - arm: [-1.885, -0.2, 0.175, 1.6, 0.0]
+  namaste:
+    - arm: [-1.885, 0.087, 0.175, 1.6, 0.0]   # bow the hand
+    - hold: 1.0
+  dance:
+    - arm: [-1.885, -0.2, 0.175, 1.6, 0.0]
+    - arm: [-1.885, -0.2, -1.4, 1.6, 0.0]
+    - arm: [-1.885, 0.05, -1.4, -0.3, 0.0]
+    - arm: [-1.885, 0.05, -1.4, 0.2, 0.8]
+    - turn: 0.5
+    - arm: [-1.885, 0.05, -1.4, -0.4, -0.8]
+    - turn: -1.0
+    - arm: [-1.885, 0.05, -1.4, 0.2, 0.8]
+    - turn: 0.5
+    - arm: [-1.885, 0.05, -1.4, -0.3, 0.0]
+    - arm: [-1.885, -0.2, -1.4, 1.6, 0.0]
+    - arm: [-1.885, -0.2, 0.175, 1.6, 0.0]
+
 # Carriage presets for SetHeight, as lift joint positions in metres above the bottom.
 height_presets:
   floor: 0.0
