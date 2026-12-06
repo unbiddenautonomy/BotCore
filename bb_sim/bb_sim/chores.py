@@ -354,7 +354,7 @@ def _drive_lines(scene, arm, offsets, heading, u_dir, v_dir, rows, u_near, u_far
 
 
 def _base_at(u, line_v, offset, heading, u_dir, v_dir):
-    """Base pose with the cloth (held at offset) on the floor point (u, row)."""
+    """Return the base pose that puts the cloth (held at offset) on floor point (u, row)."""
     cloth = u * u_dir + (line_v + offset['side']) * v_dir
     base = cloth - offset['ahead'] * u_dir - offset['side'] * v_dir
     return (round(float(base[0]), 3), round(float(base[1]), 3), float(heading))
