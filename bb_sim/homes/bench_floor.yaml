@@ -1,0 +1,24 @@
+# A bare room for the base bench: bb_bench's odometry calibration and base checks, which
+# the sim-bench workflow runs on the mock robot. On the real robot the same tools want
+# the same thing: clear floor, room to turn, and a wall 1.5 to 4 m ahead.
+#
+# A cupboard and a chest break the room's symmetry, as furniture does in a real room, so
+# that scan matching has more than four walls to go on.
+
+name: bench_floor
+start_pose: [1.2, 2.0, 0.0]
+
+walls:                        # A 5 m by 4 m room.
+  - [0.0, 0.0, 5.0, 0.0]
+  - [5.0, 0.0, 5.0, 4.0]
+  - [5.0, 4.0, 0.0, 4.0]
+  - [0.0, 4.0, 0.0, 0.0]
+wall_height: 2.5
+wall_thickness: 0.1
+
+boxes:
+  - {name: cupboard, centre: [3.2, 3.7], size: [1.0, 0.5], yaw: 0.0, z: [0.0, 1.9]}
+  - {name: chest, centre: [0.6, 0.35], size: [0.8, 0.6], yaw: 0.0, z: [0.0, 0.8]}
+
+places:                       # name: [x, y, yaw]
+  start: [1.2, 2.0, 0.0]

@@ -10,10 +10,11 @@ It is one ROS 2 Jazzy workspace on Ubuntu 24.04.
 |---|---|---|
 | `bb_interfaces` | Every custom message, service and action | 9 messages, 5 services, 12 actions |
 | `bb_description` | Robot description with `arm:=` and `lift:=` arguments, the capability flags, `robot.yaml` | First build, with the public SO-101 arm (Apache-2.0 meshes) and the floor reach check |
-| `bb_bringup` | Launch files, `slots.yaml`, controller, Nav2 and slam_toolbox config, the mock robot for CI | Mock robot, navigation, mapping |
+| `bb_bringup` | Launch files, `slots.yaml`, controller, Nav2 and slam_toolbox config, the mock robot for CI | One bring-up with each part real or mock, navigation, mapping |
 | `bb_moveit_config` | MoveIt: OMPL, pick_ik for the five-joint arm, MoveIt Servo for jogging | Plans on the mock robot |
 | `bb_sim` | The simulated home and the light sensor simulator | Sample home, obstacle course, lidar, 3D range-sensor cones, map export |
 | `bb_testing` | Stub servers, the mock safety bridge and the contract table, for tests only | Complete |
+| `bb_bench` | Bench tools that run on the simulated base and the real one | Odometry calibration against the lidar, base acceptance checks |
 | `bb_hardware` | ros2_control plugins: base, arm with gripper, lift | Base plugin for the RMCS-2303 drives (Modbus ASCII), tested against a simulated drive |
 | `bb_safety` | Safety bridge, contact monitor, supervisor, session recorder | Supervisor |
 | `bb_teleop` | Hand input adapters, teleop mapper | Teleop mapper, game-controller adapter |
@@ -22,7 +23,7 @@ It is one ROS 2 Jazzy workspace on Ubuntu 24.04.
 | `bb_hmi` | HMI hub, phone page, mode light, glove screen plugin | Empty |
 | `firmware/safety`, `firmware/glove` | Microcontroller firmware | Empty |
 
-Each empty package has a README with the contract it must meet. [docs/contracts.md](docs/contracts.md) lists every name, type and time limit. [docs/room_mapping.md](docs/room_mapping.md) shows how to map a real room with only the lidar and a laptop, before the base exists.
+Each empty package has a README with the contract it must meet. [docs/contracts.md](docs/contracts.md) lists every name, type and time limit. [docs/room_mapping.md](docs/room_mapping.md) shows how to map a real room with only the lidar and a laptop, before the base exists. [docs/when_parts_arrive.md](docs/when_parts_arrive.md) says how to swap each real part in, the bench tools that check the base, and every placeholder value with what settles it.
 
 ## Build and test
 

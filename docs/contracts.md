@@ -106,6 +106,6 @@ A launch file that runs one of these servers itself (Bhidu serves `/hmi/ask_user
 ## Replacing a stub
 
 1. Write the real server in its package, on the name in the table above.
-2. Add that name to `REAL_SERVERS` in `bb_bringup/launch/mock_robot.launch.py` and launch the real node there.
+2. Add that name to `REAL_SERVERS` in `bb_bringup/launch/bringup.launch.py` and launch the real node there.
 3. Add a contract test in the package that sends goals and checks every result code the server claims, including the failures.
 4. Update the "Stub answers" column here.
