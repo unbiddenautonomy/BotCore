@@ -102,7 +102,9 @@ class HomeSim(Node):
         self._rangers = []
         rangers = robot['rangers']
         self._ranger_cfg = rangers
-        if robot['capabilities']['has_upper_rangers']:
+        # rangers false leaves the range sensors to a real safety bridge.
+        publish_rangers = self.declare_parameter('rangers', True).value
+        if robot['capabilities']['has_upper_rangers'] and publish_rangers:
             for row in range(rangers['rows']):
                 height = rangers['first_row_height'] + row * rangers['spacing']
                 for col in range(rangers['columns']):

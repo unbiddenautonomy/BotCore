@@ -13,10 +13,11 @@ FLAGS = {'effort', 'has_lift', 'has_head_depth', 'has_wrist_depth', 'has_upper_r
 FRAMES = {'base_link', 'lidar_link', 'head_camera_link', 'tray_link'}
 
 
-def build(arm, lift, mock='true'):
+def build(arm, lift, mock='true', **parts):
     doc = xacro.process_file(
         str(XACRO),
-        mappings={'robot_yaml': str(ROBOT_YAML), 'arm': arm, 'lift': lift, 'mock': mock})
+        mappings={'robot_yaml': str(ROBOT_YAML), 'arm': arm, 'lift': lift, 'mock': mock,
+                  **parts})
     return ET.fromstring(doc.toxml())
 
 
@@ -66,6 +67,16 @@ def test_mock_switches_every_plugin():
         plugins = [p.text for p in robot.findall('ros2_control/hardware/plugin')]
         assert len(plugins) == 3
         assert all((p == 'mock_components/GenericSystem') == expect for p in plugins)
+
+
+def test_one_real_part_among_mock_ones():
+    """A part that has arrived runs its real plugin while the others stay mock."""
+    hardware = yaml.safe_load(ROBOT_YAML.read_text())['hardware']
+    for part in ('base', 'arm', 'lift'):
+        robot = build('so101', 'carriage', 'true', **{f'mock_{part}': 'false'})
+        for name in ('base', 'arm', 'lift'):
+            plugin = robot.find(f"ros2_control[@name='bb_{name}']/hardware/plugin").text
+            assert plugin == (hardware[name] if name == part else 'mock_components/GenericSystem')
 
 
 def test_real_base_gets_its_drive_settings():

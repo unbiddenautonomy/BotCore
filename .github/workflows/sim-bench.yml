@@ -1,0 +1,103 @@
+name: Simulated base bench
+
+# Runs bb_bench's odometry calibration and base checks on the mock robot, in a bare room,
+# with wheel odometry that over-reads distance by 2 % and turns by 4 % and slips, and a
+# noisy lidar. The calibration must find those errors, and the base must pass its checks.
+# The same tools run on the real base. Runs only when the tools, the simulated base, or the
+# base's command chain and limits change.
+on:
+  pull_request:
+    paths:
+      - 'bb_bench/**'
+      - 'bb_sim/bb_sim/home_sim.py'
+      - 'bb_sim/homes/bench_floor.yaml'
+      - 'bb_bringup/launch/bringup.launch.py'
+      - 'bb_bringup/launch/mock_robot.launch.py'
+      - 'bb_bringup/config/controllers.yaml'
+      - 'bb_skills/bb_skills/motion_arbiter.py'
+      - 'bb_skills/bb_skills/arbiter_logic.py'
+      - 'bb_skills/config/collision_monitor.yaml'
+      - 'bb_skills/launch/motion_chain.launch.py'
+      - 'bb_safety/bb_safety/**'
+      - 'bb_description/config/robot.yaml'
+      - '.github/workflows/sim-bench.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: sim-bench-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    env:
+      ROS_AUTOMATIC_DISCOVERY_RANGE: LOCALHOST
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src/botcore
+
+      - name: Install dependencies
+        run: |
+          apt-get update
+          rosdep update --rosdistro jazzy
+          rosdep install --from-paths src --ignore-src -y --rosdistro jazzy
+
+      - name: Build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --packages-up-to bb_bringup bb_bench --event-handlers console_cohesion+
+
+      - name: Calibrate the odometry, then run the base checks
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          source install/setup.bash
+          home="$(ros2 pkg prefix bb_sim)/share/bb_sim/homes/bench_floor.yaml"
+          mkdir -p bench
+          # In its own process group, so that everything it started stops with it.
+          setsid ros2 launch bb_bringup mock_robot.launch.py home:="$home" control:=auto \
+            odom_error:=true lidar_noise:=0.01 > bench/launch.log 2>&1 &
+          launch=$!
+          status=0
+          timeout 900 ros2 run bb_bench calibrate_odometry --trials 3 \
+            --report bench/calibration.json || status=1
+          # The simulator's injected errors (bringup.launch.py's ODOM_ERROR) are the truth.
+          python3 - <<'PY' || status=1
+          import json, math
+          r = json.load(open('bench/calibration.json'))
+          checks = {
+              'distance_ratio': (r.get('distance_ratio'), 1 / 1.02, 0.01),
+              'turn_ratio': (r.get('turn_ratio'), 1 / 1.04, 0.005),
+              'lidar_offset_m': (r.get('lidar_offset_m'), 0.24, 0.03),
+              'lidar_yaw_deg': (math.degrees(r.get('lidar_yaw_rad') or math.nan), 0.0, 1.0),
+          }
+          bad = [f'{k}: {v} not within {tol} of {want:.4f}' for k, (v, want, tol) in checks.items()
+                 if v is None or not abs(v - want) <= tol]
+          print('\n'.join(bad) or 'calibration found the injected errors')
+          raise SystemExit(1 if bad else 0)
+          PY
+          timeout 600 ros2 run bb_bench base_checks --estop sim \
+            --report bench/base_checks.json || status=1
+          kill -INT -- -$launch 2>/dev/null || true
+          sleep 10
+          kill -KILL -- -$launch 2>/dev/null || true
+          grep -E "collision_monitor|motion_arbiter|supervisor" bench/launch.log \
+            | grep -iE "WARN|ERROR" | tail -30 || true
+          exit $status
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sim-bench
+          path: bench/
+          if-no-files-found: warn

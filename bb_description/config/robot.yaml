@@ -35,6 +35,13 @@ base_drive:
   reply_timeout: 0.05       # s to wait for a drive's reply.
   max_failures: 5           # Failed transactions in a row before the base reports an error.
 
+# The lidar's driver (sllidar_ros2), used when the robot is brought up with lidar:=real.
+lidar_driver:
+  serial_port: /dev/ttyUSB1 # PLACEHOLDER. Give the lidar and the base drives fixed names with udev rules.
+  baud: 460800              # The RPLIDAR C1's rate.
+  scan_mode: Standard
+  inverted: false           # True if the lidar is mounted upside down. PLACEHOLDER
+
 limits:
   base_max_speed: 0.15      # m/s. The cap for any build without a head depth camera.
   base_max_turn: 0.6        # rad/s. PLACEHOLDER

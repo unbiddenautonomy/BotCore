@@ -7,6 +7,8 @@
     arm         so101 | none
     lift        carriage | none
     mock        true uses mock_components/GenericSystem for every hardware plugin
+    mock_base, mock_arm, mock_lift
+                the same for one part, default mock: a real part joins the mock ones
 
   The arm is the public SO-101 model (urdf/so101.urdf.xacro, Apache-2.0), mounted
   with its base plate on the lift carriage. arm_base_link is the bottom of the
@@ -18,6 +20,9 @@
   <xacro:arg name="arm" default="so101"/>
   <xacro:arg name="lift" default="carriage"/>
   <xacro:arg name="mock" default="true"/>
+  <xacro:arg name="mock_base" default="$(arg mock)"/>
+  <xacro:arg name="mock_arm" default="$(arg mock)"/>
+  <xacro:arg name="mock_lift" default="$(arg mock)"/>
 
   <xacro:property name="cfg" value="${xacro.load_yaml('$(arg robot_yaml)')}"/>
   <xacro:property name="geo" value="${cfg['geometry']}"/>
@@ -25,7 +30,9 @@
   <xacro:property name="rng" value="${cfg['rangers']}"/>
   <xacro:property name="arm" value="$(arg arm)"/>
   <xacro:property name="lift" value="$(arg lift)"/>
-  <xacro:property name="mock" value="$(arg mock)"/>
+  <xacro:property name="mock_base" value="$(arg mock_base)"/>
+  <xacro:property name="mock_arm" value="$(arg mock_arm)"/>
+  <xacro:property name="mock_lift" value="$(arg mock_lift)"/>
   <xacro:property name="mock_plugin" value="mock_components/GenericSystem"/>
   <xacro:include filename="$(find bb_description)/urdf/so101.urdf.xacro"/>
 
@@ -188,9 +195,9 @@
 
   <ros2_control name="bb_base" type="system">
     <hardware>
-      <plugin>${mock_plugin if mock else cfg['hardware']['base']}</plugin>
-      <xacro:if value="${mock}"><param name="calculate_dynamics">true</param></xacro:if>
-      <xacro:unless value="${mock}">
+      <plugin>${mock_plugin if mock_base else cfg['hardware']['base']}</plugin>
+      <xacro:if value="${mock_base}"><param name="calculate_dynamics">true</param></xacro:if>
+      <xacro:unless value="${mock_base}">
         <xacro:base_drive_params items="${list(cfg['base_drive'].items())}"/>
       </xacro:unless>
     </hardware>
@@ -209,7 +216,7 @@
   <xacro:if value="${lift == 'carriage'}">
     <ros2_control name="bb_lift" type="system">
       <hardware>
-        <plugin>${mock_plugin if mock else cfg['hardware']['lift']}</plugin>
+        <plugin>${mock_plugin if mock_lift else cfg['hardware']['lift']}</plugin>
       </hardware>
       <xacro:pos_joint name="lift_joint"/>
     </ros2_control>
@@ -218,7 +225,7 @@
   <xacro:if value="${arm == 'so101'}">
     <ros2_control name="bb_arm" type="system">
       <hardware>
-        <plugin>${mock_plugin if mock else cfg['hardware']['arm']}</plugin>
+        <plugin>${mock_plugin if mock_arm else cfg['hardware']['arm']}</plugin>
       </hardware>
       <xacro:pos_joint name="shoulder_pan"/>
       <xacro:pos_joint name="shoulder_lift"/>
