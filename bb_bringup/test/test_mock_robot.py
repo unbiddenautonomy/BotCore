@@ -37,8 +37,8 @@ START_TIMEOUT = 60.0
 def real_servers():
     """Names whose stub the launch file has replaced with a real server."""
     path = os.path.join(
-        get_package_share_directory('bb_bringup'), 'launch', 'mock_robot.launch.py')
-    spec = importlib.util.spec_from_file_location('mock_robot_launch', path)
+        get_package_share_directory('bb_bringup'), 'launch', 'bringup.launch.py')
+    spec = importlib.util.spec_from_file_location('bringup_launch', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return set(module.REAL_SERVERS)

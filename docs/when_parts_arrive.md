@@ -52,7 +52,7 @@ Both tools drive through the robot's own command chain in auto mode, so the coll
 |---|---|
 | Turn limit: asks for twice `base_max_turn` each way | Reaches 90 % of the cap and stays within 5 % above it |
 | Speed limit: asks for twice `base_max_speed` | The same marks |
-| Silence: commands stop mid-drive | At rest within 0.5 s |
+| Silence: commands stop mid-drive | At rest within 0.75 s: the arbiter counts a skill command for 0.25 s, then 0.5 s from zero as for an open hand |
 | Safety stop: the safety state goes to a stop while commands carry on | At rest within 0.5 s of the bridge's first stop message |
 | Obstacle stop: drives at the wall | The footprint stops 3 to 15 cm from it, then backs off 0.3 m |
 

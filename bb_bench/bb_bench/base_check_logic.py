@@ -5,8 +5,9 @@ Limits come from robot.yaml where it has them, and from docs/contracts.md otherw
 - speed and turn: the drive controller caps them at limits.base_max_speed and
   base_max_turn. Measured with the wheels, a peak may overshoot the cap by PEAK_SLACK, and
   must reach REACH of it, or the motors cannot keep up with the cap;
-- silence: a command stream that stops must bring the base to rest in REST_LIMIT, the
-  contract's 0.5 s for an open hand or a silent glove;
+- silence: a skill's command stream that stops must bring the base to rest within
+  SKILL_LAPSE + REST_LIMIT. The arbiter counts a skill command for SKILL_LAPSE, then sends
+  zero, and from zero the contract's 0.5 s for an open hand applies;
 - safety stop: from the safety bridge's first stop state to rest, REST_LIMIT too;
 - obstacle stop: driving at a wall, the collision monitor must stop the footprint between
   GAP_MIN and GAP_MAX from it (its margin is 6 cm).
@@ -18,6 +19,7 @@ import numpy as np
 PEAK_SLACK = 0.05
 REACH = 0.9
 REST_LIMIT = 0.5      # s
+SKILL_LAPSE = 0.25    # s the arbiter counts a skill command for (docs/contracts.md)
 GAP_MIN = 0.03        # m
 GAP_MAX = 0.15        # m
 REST_SPEED = 0.01     # m/s, or rad/s for turns, that counts as at rest
@@ -75,12 +77,12 @@ def limit_check(name, peaks, cap, reach_seconds):
     }
 
 
-def rest_check(name, seconds):
+def rest_check(name, seconds, limit=REST_LIMIT):
     return {
         'check': name,
         'to_rest_s': None if seconds is None else round(seconds, 3),
-        'limit_s': REST_LIMIT,
-        'pass': seconds is not None and seconds <= REST_LIMIT,
+        'limit_s': limit,
+        'pass': seconds is not None and seconds <= limit,
     }
 
 

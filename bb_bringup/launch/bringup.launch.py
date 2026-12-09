@@ -97,7 +97,7 @@ def check_parts(robot, choice):
         if not executable_installed('laser_filters', 'scan_to_scan_filter_chain'):
             missing.append('lidar:=real needs laser_filters: rosdep install bb_bringup.')
     if choice['safety'] == 'real' and not executable_installed('bb_safety', 'safety_bridge'):
-        missing.append('safety:=real needs bb_safety\'s safety_bridge, which comes with the '
+        missing.append("safety:=real needs bb_safety's safety_bridge, which comes with the "
                        'safety controller firmware and is not written yet. Use safety:=mock.')
     if missing:
         raise RuntimeError('\n'.join(missing))

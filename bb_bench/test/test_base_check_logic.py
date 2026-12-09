@@ -39,5 +39,7 @@ def test_marks():
     assert logic.rest_check('silence', 0.3)['pass']
     assert not logic.rest_check('silence', 0.7)['pass']
     assert not logic.rest_check('silence', None)['pass']
+    assert logic.rest_check('silence', 0.7, 0.75)['pass']
+    assert not logic.rest_check('silence', 0.8, 0.75)['pass']
     assert logic.gap_check(0.07)['pass']
     assert not logic.gap_check(0.0)['pass'] and not logic.gap_check(0.4)['pass']

@@ -116,7 +116,7 @@ def main():
             mount[0]))
         if result['mirrored_turns']:
             failures.append(f'{result["mirrored_turns"]} turns went the other way in the scans: '
-                            'check lidar_driver.inverted and the wheels\' _reversed settings')
+                            "check lidar_driver.inverted and the wheels' _reversed settings")
         result['robot_yaml'] = {
             'geometry.wheel_radius': result['wheel_radius'].get('now'),
             'geometry.wheel_track': result['wheel_track'].get('now'),

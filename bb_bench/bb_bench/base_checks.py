@@ -8,7 +8,8 @@ Put the robot on clear floor facing a wall 1.5 to 4 m away, with room to turn. I
 1. turn limit: asks for twice base_max_turn each way; the wheels must reach the cap and
    not pass it;
 2. speed limit: asks for twice base_max_speed ahead, the same way;
-3. silence: stops sending mid-drive; the base must be at rest within 0.5 s;
+3. silence: stops sending mid-drive; the base must be at rest within 0.75 s, the
+   arbiter's 0.25 s for a skill command and then 0.5 s from zero;
 4. safety stop: drives, then the safety state goes to a stop while the commands carry
    on; the base must be at rest within 0.5 s of the bridge's first stop message. In the
    simulator the tool sets the mock safety bridge's state; on the robot a person presses
@@ -75,7 +76,8 @@ def speed_limit_and_silence(bench, cap):
     log = bench.speed_log
     speed = logic.limit_check('speed limit', [logic.peak(log, 1)], cap,
                               [logic.time_to_reach(log, 1, logic.REACH * cap, start)])
-    silence = logic.rest_check('silence to rest', logic.time_to_rest(log, silent_from))
+    silence = logic.rest_check('silence to rest', logic.time_to_rest(log, silent_from),
+                               logic.SKILL_LAPSE + logic.REST_LIMIT)
     bench.settle()
     return [speed, silence]
 
