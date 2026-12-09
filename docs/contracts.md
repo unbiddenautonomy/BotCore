@@ -23,6 +23,7 @@ The readable summary of how components talk. The interface files in `bb_interfac
 | `/plan/mode` | `bb_interfaces/Mode` | supervisor | Latched |
 | `/hmi/teleop` | `bb_interfaces/TeleopIntent` | hand input adapter | 50 Hz. Silence for 0.1 s reads as hold false |
 | `/hmi/say` | `std_msgs/String` | any | Served by the HMI hub |
+| `/hmi/heard` | `bb_interfaces/Heard` | voice pipeline, phone page | What a person said or typed, for language to goal. The stop word never comes here |
 | `/sense/tray` | `bb_interfaces/TrayState` | safety bridge | |
 | `/sense/battery` | `sensor_msgs/BatteryState` | safety bridge | |
 | `/sense/rangers/r<row>c<col>` | `sensor_msgs/Range` | safety bridge | Row 0 is lowest, column 0 is leftmost |
@@ -51,24 +52,32 @@ Each topic has exactly one publisher. All are `geometry_msgs/TwistStamped`. CI c
 | `/act/go_to_place` | `GoToPlace` | `bb_skills` | Real. UNSUPPORTED when Nav2 is not running |
 | `/act/stow` | `Stow` | `bb_skills` | Real: `arm_skills` |
 | `/act/set_height` | `SetHeight` | `bb_skills` | Real: `arm_skills` |
+| `/act/perform` | `Perform` | `bb_skills` | Real: `arm_skills` |
 | `/act/pick` | `Pick` | `bb_skills` | UNSUPPORTED |
 | `/act/place` | `Place` | `bb_skills` | UNSUPPORTED |
 | `/act/tray_transfer` | `TrayTransfer` | `bb_skills` | UNSUPPORTED |
 | `/act/give` | `Give` | `bb_skills` | UNSUPPORTED |
 | `/act/operate_fixture` | `OperateFixture` | `bb_skills` | UNSUPPORTED |
+| `/act/wipe` | `Wipe` | `bb_skills` | UNSUPPORTED |
 | `/perceive/find_objects` | `FindObjects` | `bb_perception` | UNSUPPORTED |
 | `/perceive/plan_grasps` | `PlanGrasps` | `bb_perception` | UNSUPPORTED |
 | `/perceive/get_place` | `GetPlace` (srv) | `bb_perception` | Real: place memory, from a places file |
 | `/perceive/get_fixture` | `GetFixture` (srv) | `bb_perception` | NOT_FOUND |
 | `/perceive/save_fixture` | `SaveFixture` (srv) | `bb_perception` | UNSUPPORTED |
 | `/safety/declare_contact` | `DeclareContact` (srv) | `bb_safety` | UNSUPPORTED |
-| `/hmi/ask_user` | `AskUser` | `bb_hmi` | UNSUPPORTED |
+| `/hmi/ask_user` | `AskUser` | `bb_hmi`; in autonomous mode Bhidu's language to goal | UNSUPPORTED |
 | `/plan/run_task` | `RunTask` | `bhidu_executive` (Bhidu repository) | UNSUPPORTED |
 | `/plan/set_control_mode` | `SetControlMode` (srv) | `bb_safety` | Real: the supervisor |
 
 Arm motion uses the standard `FollowJointTrajectory` action on `arm_controller` and `lift_controller`. The gripper uses `control_msgs/ParallelGripperCommand` on `/gripper_controller/gripper_cmd`.
 
 Nothing switches controllers. MoveIt, the skills and MoveIt Servo (on `/arm_controller/joint_trajectory`) all use the same trajectory controllers. A soft hold is cancelling the running `FollowJointTrajectory` goal, after which the controller holds where it is.
+
+`Perform` plays a routine from `routines` in `robot.yaml` (a dance, a wave, a namaste, or show, which holds what the hand has up while a person is asked about it): arm poses, turns of the base on the spot on `/act/cmd_vel/skill`, and pauses, from stow and back to stow. An unknown routine returns NOT_FOUND, a body with no arm UNSUPPORTED, and a turn held up by the collision monitor BLOCKED.
+
+Living-area chores (docs/living_area_chores.md) use these skills. A wall switch is a fixture of type switch with a button handle: `OperateFixture` with `MOTION_PRESS` pushes it once, and a rocker toggles, so the caller tracks whether a light is on. `Place` with the name of an open container (a dustbin, a sink) lets go of the held thing over its opening. `Wipe` wipes a patch with the held cloth: on a table from a parked base, on the floor by driving slowly with the wheels either side of the patch; it returns the share covered.
+
+A launch file that runs one of these servers itself (Bhidu serves `/hmi/ask_user` from language to goal, because it hears the answers) passes its name in `real_servers` to `mock_robot.launch.py`, so the stub stays off.
 
 `SetHeight` takes a preset name from `height_presets` in `robot.yaml` (lift joint positions) or `height_m`, the height of the bottom of the arm base plate above the floor. An unknown preset returns NOT_FOUND, a height outside the travel UNREACHABLE, and a body with no lift UNSUPPORTED.
 

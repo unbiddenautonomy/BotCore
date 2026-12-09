@@ -73,6 +73,16 @@ rangers:
   min_range: 0.03
   max_range: 1.2
 
+# The gripper, for grasp planning (bb_perception/grasp_rule.py, bb_sim/manipulation.py).
+# Swapping the gripper or the arm means measuring these again.
+gripper:
+  max_opening: 0.09         # m between the jaw tips. From the SO-101 model. PLACEHOLDER
+  payload: 0.25             # kg the arm lifts at full reach. Measured at the phase 6 gate. PLACEHOLDER
+  finger_length: 0.06       # m from the tool point back to the palm. PLACEHOLDER
+  finger_thickness: 0.012   # m of each finger, in the direction the jaws close. PLACEHOLDER
+  finger_width: 0.025       # m of each finger, across the closing direction. PLACEHOLDER
+  palm: [0.05, 0.06]        # m across, and along the gripper axis, behind the fingers. PLACEHOLDER
+
 # Named arm poses, as [shoulder_pan, shoulder_lift, elbow_flex, wrist_flex, wrist_roll] in rad.
 # Zero is the middle of each joint's range (the SO-101 "new calibration").
 arm_poses:
@@ -80,6 +90,50 @@ arm_poses:
   # own base: every arm part and the wrist camera stay inside the footprint at any carriage
   # height. test/test_reach.py checks the footprint and MoveIt's test checks collisions.
   stow: [-1.885, 0.087, 0.175, 1.222, 0.0]
+
+# Set routines for the Perform skill (/act/perform), played from the stow pose and back to it.
+# Each step is one of: arm: a pose as in arm_poses; turn: a turn of the base on the spot in
+# rad (+ is to the left); hold: a pause in s. The arm is raised through two folded poses, because
+# a straight move from stow to the raised pose swings the elbow past the deck edge.
+# test/test_reach.py checks that every arm part stays inside the footprint and above the deck,
+# clear of the mast, all along each move, at both ends of the carriage travel.
+routines:
+  wave:
+    - arm: [-1.885, -0.2, 0.175, 1.6, 0.0]    # fold the wrist in
+    - arm: [-1.885, -0.2, -1.4, 1.6, 0.0]     # raise the forearm
+    - arm: [-1.885, 0.05, -1.4, -0.3, 0.0]    # hand up
+    - arm: [-1.885, 0.05, -1.4, 0.3, 0.0]
+    - arm: [-1.885, 0.05, -1.4, -0.5, 0.0]
+    - arm: [-1.885, 0.05, -1.4, 0.3, 0.0]
+    - arm: [-1.885, 0.05, -1.4, -0.5, 0.0]
+    - arm: [-1.885, 0.05, -1.4, -0.3, 0.0]
+    - arm: [-1.885, -0.2, -1.4, 1.6, 0.0]
+    - arm: [-1.885, -0.2, 0.175, 1.6, 0.0]
+  namaste:
+    - arm: [-1.885, 0.087, 0.175, 1.6, 0.0]   # bow the hand
+    - hold: 1.0
+  # Hold what the hand has up for a person to see, while Bhidu asks about it ("is this
+  # trash?"). The same raise as wave; the hand stays up while the question is asked.
+  show:
+    - arm: [-1.885, -0.2, 0.175, 1.6, 0.0]
+    - arm: [-1.885, -0.2, -1.4, 1.6, 0.0]
+    - arm: [-1.885, 0.05, -1.4, -0.3, 0.0]
+    - hold: 4.0
+    - arm: [-1.885, -0.2, -1.4, 1.6, 0.0]
+    - arm: [-1.885, -0.2, 0.175, 1.6, 0.0]
+  dance:
+    - arm: [-1.885, -0.2, 0.175, 1.6, 0.0]
+    - arm: [-1.885, -0.2, -1.4, 1.6, 0.0]
+    - arm: [-1.885, 0.05, -1.4, -0.3, 0.0]
+    - arm: [-1.885, 0.05, -1.4, 0.2, 0.8]
+    - turn: 0.5
+    - arm: [-1.885, 0.05, -1.4, -0.4, -0.8]
+    - turn: -1.0
+    - arm: [-1.885, 0.05, -1.4, 0.2, 0.8]
+    - turn: 0.5
+    - arm: [-1.885, 0.05, -1.4, -0.3, 0.0]
+    - arm: [-1.885, -0.2, -1.4, 1.6, 0.0]
+    - arm: [-1.885, -0.2, 0.175, 1.6, 0.0]
 
 # Carriage presets for SetHeight, as lift joint positions in metres above the bottom.
 height_presets:

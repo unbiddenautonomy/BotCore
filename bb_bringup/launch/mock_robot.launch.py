@@ -28,7 +28,8 @@ import yaml
 
 # Real servers that have replaced their stub. Add a name from docs/contracts.md
 # here when its server lands.
-REAL_SERVERS = ['/act/stow', '/act/set_height', '/act/go_to_place', '/perceive/get_place']
+REAL_SERVERS = ['/act/stow', '/act/set_height', '/act/perform', '/act/go_to_place',
+                '/perceive/get_place']
 
 # odom_error:=true. A cheap encoder base: wheels that over-read distance by 2 % and turns
 # by 4 % (wheel track and diameter a little off), and random slip.
@@ -69,6 +70,9 @@ def launch_setup(context):
     places = LaunchConfiguration('places').perform(context) or home
     posegraph = LaunchConfiguration('posegraph').perform(context)
     localize = bool(posegraph)
+    extra_servers = [name.strip() for name in
+                     LaunchConfiguration('real_servers').perform(context).split(',')
+                     if name.strip()]
     with open(robot_yaml) as stream:
         robot = yaml.safe_load(stream)
     arm, lift = robot['body']['arm'], robot['body']['lift']
@@ -158,7 +162,7 @@ def launch_setup(context):
         Node(
             package='bb_testing',
             executable='stub_servers',
-            parameters=[{'skip': REAL_SERVERS}],
+            parameters=[{'skip': REAL_SERVERS + extra_servers}],
             output='screen',
         ),
         # The simulated home's places stand in for the saved places of the real home.
@@ -240,5 +244,9 @@ def generate_launch_description():
             'posegraph', default_value='',
             description='Localise with slam_toolbox in this saved pose graph (no extension), '
                         'in place of the simulated map -> odom.'),
+        DeclareLaunchArgument(
+            'real_servers', default_value='',
+            description='More servers, comma separated, that a launch file around this one runs '
+                        'itself, so their stubs stay off (Bhidu serves /hmi/ask_user).'),
         OpaqueFunction(function=launch_setup),
     ])

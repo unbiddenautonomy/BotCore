@@ -1,0 +1,15 @@
+# Wipe a spill with the cloth the gripper holds. Served on /act/wipe.
+# On a table the base parks and the arm strokes; on the floor the arm holds the cloth down and
+# the base makes each stroke by driving slowly, the wheels either side of the patch
+# (bb_sim/chores.py plans both).
+
+string place                         # Named place the spill is at, for the approach.
+geometry_msgs/PolygonStamped area    # The patch, on the floor or a surface. Empty frame_id: the place's spill.
+string surface                       # floor, or the furniture the patch is on.
+---
+uint8 code     # A SkillCode constant.
+string detail
+float32 covered  # 0..1 of the patch wiped.
+---
+string phase     # Current phase of the skill, such as approach or lift.
+float32 progress # 0..1 within the whole skill.

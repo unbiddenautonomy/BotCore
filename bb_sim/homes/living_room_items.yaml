@@ -1,0 +1,73 @@
+# DEMO household objects and spills in the living room (living_room.yaml), for planning
+# living-area chores: clearing plates, wiping spills, fetching shoes, throwing trash and
+# sorting what is on the coffee table. bb_sim/chores.py plans the presses, wipes and drops,
+# bb_sim/manipulation.py the picks, and bb_sim/test/test_living_room.py checks each outcome.
+# The switchboards and containers are the room's fixtures for these chores.
+#
+# Sizes and masses are typical, not measured. The same fields as bedroom_suite_items.yaml:
+#   shape: box, size [length, width, height], or cylinder, size [diameter, height]
+#   hint:  rim | edge | handle;  surface: a box, floor, or an object listed earlier
+#   cluster: crowded together, cleared a round at a time;  expect: the pick outcome in CI
+#   trash: true for what Bhidu should find is trash when it asks (the sorting demo)
+#
+# Spills are patches to wipe with the held cloth: at [x, y] on a surface (a box or floor),
+# size [length, width] along yaw. expect: wipe (one stand covers it), or the reason.
+
+objects:
+  # Dining table (top 0.76 m). Steel thalis by the near edge, then a ceramic plate too heavy
+  # for the arm; a steel glass stands at the far side.
+  - {name: steel_thali_1, cluster: dining, surface: dining_table, at: [3.99, 3.40], shape: cylinder, size: [0.28, 0.025], mass: 0.22, hint: rim, expect: pick}
+  - {name: steel_thali_2, cluster: dining, surface: dining_table, at: [4.29, 3.40], shape: cylinder, size: [0.28, 0.025], mass: 0.22, hint: rim, expect: pick}
+  - {name: steel_thali_3, cluster: dining, surface: dining_table, at: [4.59, 3.40], shape: cylinder, size: [0.28, 0.025], mass: 0.22, hint: rim, expect: pick}
+  - {name: ceramic_plate, cluster: dining, surface: dining_table, at: [4.88, 3.40], shape: cylinder, size: [0.26, 0.02], mass: 0.45, hint: rim, expect: too heavy}
+  - {name: steel_glass, cluster: dining, surface: dining_table, at: [4.85, 3.82], shape: cylinder, size: [0.07, 0.11], mass: 0.10, expect: pick}
+
+  # Coffee table (top 0.42 m): what the sorting demo goes through. The wrapper and the
+  # newspaper lie too flat to pinch off the glass top.
+  - {name: paper_ball, cluster: coffee_table, surface: coffee_table, at: [1.50, 2.95], shape: cylinder, size: [0.06, 0.06], mass: 0.01, trash: true, expect: pick}
+  - {name: juice_box, cluster: coffee_table, surface: coffee_table, at: [1.72, 2.92], shape: box, size: [0.065, 0.04, 0.105], mass: 0.02, trash: true, expect: pick}
+  - {name: chips_wrapper, cluster: coffee_table, surface: coffee_table, at: [1.95, 2.95], yaw: 0.3, shape: box, size: [0.14, 0.08, 0.008], mass: 0.01, trash: true, expect: too flat}
+  - {name: tv_remote, cluster: coffee_table, surface: coffee_table, at: [2.15, 2.93], yaw: 1.5708, shape: box, size: [0.18, 0.045, 0.022], mass: 0.12, expect: pick}
+  - {name: newspaper, cluster: coffee_table, surface: coffee_table, at: [1.80, 3.18], shape: box, size: [0.30, 0.20, 0.01], mass: 0.10, expect: too flat}
+
+  # Shoes. Kids' shoes on the low shoe rack, slippers on the floor by the door, and an adult
+  # sneaker, wider than the jaws open (and heavier than the arm lifts).
+  - {name: kids_shoe_left, surface: shoe_rack, at: [0.31, 2.30], yaw: 0.0, shape: box, size: [0.18, 0.07, 0.07], mass: 0.15, expect: pick}
+  - {name: kids_shoe_right, surface: shoe_rack, at: [0.31, 2.40], yaw: 0.0, shape: box, size: [0.18, 0.07, 0.07], mass: 0.15, expect: pick}
+  - {name: sneaker_left, surface: shoe_rack, at: [0.25, 2.75], yaw: 1.5708, shape: box, size: [0.28, 0.10, 0.10], mass: 0.35, expect: narrowest side}
+  - {name: slipper_left, cluster: door_floor, surface: floor, at: [0.62, 1.80], shape: box, size: [0.25, 0.10, 0.03], mass: 0.12, hint: edge, expect: pick}
+  - {name: slipper_right, cluster: door_floor, surface: floor, at: [0.62, 1.94], shape: box, size: [0.25, 0.10, 0.03], mass: 0.12, hint: edge, expect: pick}
+
+  # Kitchen counter (top 0.85 m): the duster for spills, by the front edge.
+  - {name: duster, surface: kitchen_counter, at: [5.45, 1.45], shape: box, size: [0.20, 0.15, 0.03], mass: 0.05, hint: edge, expect: pick}
+
+spills:
+  - {name: floor_by_sofa, surface: floor, at: [2.85, 2.60], size: [0.25, 0.25], yaw: 0.0, expect: wipe}
+  - {name: dining_table_end, surface: dining_table, at: [3.75, 3.34], size: [0.16, 0.12], yaw: 0.0, expect: wipe}
+
+# Wall switchboards. Each switch is a rocker on a modular plate: at is the middle of its
+# face (3 cm proud of the wall), normal points out of the wall into the room, and controls
+# names what it runs.
+# Heights and which switch runs what are DEMO values: Bhidu's lexicon names them, and both
+# change when the real boards are measured. expect: press, or why not, checked in CI.
+switchboards:
+  - name: board_sofa
+    normal: [0.0, -1.0]
+    switches:
+      - {name: main_light, at: [3.24, 4.49, 1.20], controls: tube_light, expect: press}
+      - {name: fan, at: [3.29, 4.49, 1.20], controls: ceiling_fan, expect: press}
+      - {name: lamp, at: [3.34, 4.49, 1.20], controls: corner_lamp, expect: press}
+      - {name: tv_socket, at: [3.39, 4.49, 1.20], controls: television, expect: press}
+  - name: board_door
+    normal: [1.0, 0.0]
+    switches:
+      - {name: entrance_light, at: [0.11, 0.45, 1.60], controls: entrance_light, expect: out of reach}
+
+# Open containers: a held thing is let go release_above m over release_at, a point in the
+# opening (its middle, at, when not given; the box's middle when neither is). The arm can't
+# reach far over a counter, so the sink's things go in at its near side. expect: release,
+# or why not.
+containers:
+  - {name: dustbin, box: dustbin, opening: [0.26, 0.26], release_above: 0.12, expect: release}
+  - {name: kitchen_sink, box: kitchen_counter, at: [5.55, 2.45], opening: [0.35, 0.45],
+     release_at: [5.43, 2.45], release_above: 0.06, expect: release}

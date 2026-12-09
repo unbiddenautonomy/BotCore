@@ -66,3 +66,48 @@ def test_lift_limits_come_from_robot_yaml(check):
     limit = joint.find('limit')
     assert float(limit.get('effort')) == ROBOT['limits']['lift_max_force']
     assert float(limit.get('velocity')) == ROBOT['limits']['lift_max_speed']
+
+
+def _arm_path(routine):
+    """The arm poses a routine passes through, from stow and back to stow."""
+    stow = ROBOT['arm_poses']['stow']
+    return [stow] + [step['arm'] for step in routine if 'arm' in step] + [stow]
+
+
+@pytest.mark.parametrize('name', sorted(ROBOT['routines']))
+def test_routine_steps_are_well_formed(check, name):
+    routine = ROBOT['routines'][name]
+    assert routine, f'routine {name} is empty'
+    lower = np.array([check.model.limits(j)[0] for j in reach.ARM_JOINTS])
+    upper = np.array([check.model.limits(j)[1] for j in reach.ARM_JOINTS])
+    for step in routine:
+        assert len(step) == 1 and set(step) <= {'arm', 'turn', 'hold'}, step
+        if 'arm' in step:
+            q = np.array(step['arm'], dtype=float)
+            assert q.shape == (5,) and np.all(q >= lower) and np.all(q <= upper), step
+        elif 'turn' in step:
+            assert abs(float(step['turn'])) <= 3.2, step
+        else:
+            assert 0.0 < float(step['hold']) <= 10.0, step
+
+
+@pytest.mark.parametrize('lift', [0.0, 'top'])
+@pytest.mark.parametrize('name', sorted(ROBOT['routines']))
+def test_routine_keeps_the_arm_inside_the_footprint_all_the_way(check, name, lift):
+    """Joint-space moves between the poses, as the trajectory controller makes them."""
+    geo = ROBOT['geometry']
+    lift = geo['lift_travel'] if lift == 'top' else lift
+    mast = check.model.link_poses({})['mast_link'][:3, 3]
+    path = _arm_path(ROBOT['routines'][name])
+    for start, end in zip(path, path[1:]):
+        start, end = np.array(start, dtype=float), np.array(end, dtype=float)
+        for s in np.linspace(0.0, 1.0, 21):
+            q = start + s * (end - start)
+            assert check.stowed_inside_footprint(q, lift) <= 0.0, (name, list(q))
+            poses = check.model.link_poses({**dict(zip(reach.ARM_JOINTS, q)), 'lift_joint': lift})
+            points = np.vstack([check.model.collision_points(link, poses[link])
+                                for link in check.arm_links])
+            assert points[:, 2].min() > geo['deck_height'] + lift, (name, list(q))
+            near_mast = (np.abs(points[:, 0] - mast[0]) < 0.02 + reach.MARGIN) & \
+                (np.abs(points[:, 1] - mast[1]) < 0.02 + reach.MARGIN)
+            assert not near_mast.any(), (name, list(q))

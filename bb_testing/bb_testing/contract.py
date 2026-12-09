@@ -24,6 +24,8 @@ ACTIONS = (
     Entry('/act/tray_transfer', 'TrayTransfer', 'bb_skills', 'UNSUPPORTED'),
     Entry('/act/give', 'Give', 'bb_skills', 'UNSUPPORTED'),
     Entry('/act/operate_fixture', 'OperateFixture', 'bb_skills', 'UNSUPPORTED'),
+    Entry('/act/perform', 'Perform', 'bb_skills', 'UNSUPPORTED'),
+    Entry('/act/wipe', 'Wipe', 'bb_skills', 'UNSUPPORTED'),
     Entry('/perceive/find_objects', 'FindObjects', 'bb_perception', 'UNSUPPORTED'),
     Entry('/perceive/plan_grasps', 'PlanGrasps', 'bb_perception', 'UNSUPPORTED'),
     Entry('/hmi/ask_user', 'AskUser', 'bb_hmi', 'UNSUPPORTED'),
@@ -48,6 +50,7 @@ TOPIC_HEARTBEAT = '/safety/heartbeat'           # std_msgs/Empty
 TOPIC_MODE = '/plan/mode'                       # bb_interfaces/Mode
 TOPIC_TELEOP = '/hmi/teleop'                    # bb_interfaces/TeleopIntent, 50 Hz
 TOPIC_SAY = '/hmi/say'                          # std_msgs/String
+TOPIC_HEARD = '/hmi/heard'                      # bb_interfaces/Heard
 TOPIC_TRAY = '/sense/tray'                      # bb_interfaces/TrayState
 TOPIC_BATTERY = '/sense/battery'                # sensor_msgs/BatteryState
 TOPIC_RANGERS = '/sense/rangers'                # + /r<row>c<col>, sensor_msgs/Range

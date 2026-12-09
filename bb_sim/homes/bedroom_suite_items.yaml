@@ -1,0 +1,205 @@
+# Household objects and fixtures in the bedroom suite (bedroom_suite.yaml), for planning
+# picks and openings. bb_sim/manipulation.py plans each one; docs/picking_and_opening.md has
+# the result and bb_sim/test/test_bedroom_items.py checks it in CI.
+#
+# Objects are typical of an Indian home, placed where the room photos show things lying
+# about. Sizes and masses are typical, not measured. Each object sits at a map position
+# (x, y) with a yaw, resting on its surface.
+#   shape: box, size [length, width, height], or cylinder, size [diameter, height]
+#   hint:  rim | edge | handle, when the shape alone does not say how to hold it
+#   surface: a box in bedroom_suite.yaml, floor, or an object listed earlier it rests on
+#   cluster: objects crowded together, cleared a round at a time (bb_sim/manipulation.py)
+#   expect: the outcome CI checks with every object in place: pick, blocked (by a
+#           neighbour or something on top), or part of the reason it can't be picked
+#
+# Fixtures are the doors, drawers and the sliding door. Hinge sides, handle heights and
+# drawer travel are GUESSES from the photos, to be measured with the bathroom.
+#   hinged: hinge [x, y] and free_edge [x, y] when closed, opens_to (unit vector of the side
+#           the leaf swings into), side: pull (robot on the opens_to side) or push
+#   drawer: front [x, y] (handle point on the closed front), out (unit vector), travel
+#   sliding: handle [x, y] when closed, slide (unit vector), travel, robot_side (unit vector)
+#   expect: open, or the least it must open (degrees or metres), checked in CI
+
+objects:
+  # Bedside table (floats 0.30 to 0.47 m), by the bed. The alarm clock stands at the back,
+  # past the arm's reach from the only side the base can park on.
+  - {name: steel_tumbler, cluster: bedside, surface: bedside_table, at: [1.05, 10.20], shape: cylinder, size: [0.075, 0.10], mass: 0.08, expect: blocked}
+  - {name: spectacles_case, cluster: bedside, surface: bedside_table, at: [1.06, 9.96], yaw: 1.5708, shape: box, size: [0.16, 0.06, 0.04], mass: 0.08, expect: blocked}
+  - {name: medicine_strip, cluster: bedside, surface: bedside_table, at: [0.95, 10.27], shape: box, size: [0.10, 0.05, 0.006], mass: 0.01, expect: too flat}
+  - {name: alarm_clock, cluster: bedside, surface: bedside_table, at: [0.78, 10.05], shape: box, size: [0.06, 0.10, 0.10], mass: 0.15, expect: out of reach}
+  - {name: phone_charger, cluster: bedside, surface: bedside_table, at: [0.98, 10.09], shape: box, size: [0.05, 0.05, 0.03], mass: 0.06, expect: blocked}
+
+  # Window bench (floats 0.22 to 0.45 m). Bedding piled at the south end, cloth thrown
+  # beside it, and the north end crowded with bottles and jars (photo 14).
+  - {name: bedsheet_stack, cluster: bench_bedding, surface: bench, at: [0.88, 4.40], shape: box, size: [0.40, 0.35, 0.25], mass: 3.0, expect: blocked}
+  - {name: pillow, cluster: bench_bedding, surface: bedsheet_stack, at: [0.88, 4.40], yaw: 0.1, shape: box, size: [0.40, 0.30, 0.10], mass: 0.6, hint: edge, expect: no clear place}
+  - {name: folded_dupatta, cluster: bench_bedding, surface: bench, at: [0.88, 5.00], shape: box, size: [0.30, 0.22, 0.04], mass: 0.15, hint: edge, expect: pick}
+  - {name: crumpled_kurta, cluster: bench_bedding, surface: bench, at: [0.88, 5.34], yaw: 0.4, shape: box, size: [0.30, 0.25, 0.06], mass: 0.20, hint: edge, expect: pick}
+  - {name: steel_thali, surface: bench, at: [0.90, 6.30], shape: cylinder, size: [0.28, 0.025], mass: 0.22, hint: rim, expect: pick}
+  - {name: plastic_jar, cluster: bench_bottles, surface: bench, at: [0.86, 7.12], shape: cylinder, size: [0.09, 0.11], mass: 0.15, expect: narrowest side}
+  - {name: face_cream, cluster: bench_bottles, surface: bench, at: [0.99, 7.26], shape: cylinder, size: [0.06, 0.04], mass: 0.08, expect: pick}
+  - {name: hair_clips, cluster: bench_bottles, surface: bench, at: [0.90, 7.27], shape: box, size: [0.06, 0.04, 0.02], mass: 0.02, expect: pick}
+  - {name: pen, cluster: bench_bottles, surface: bench, at: [1.03, 7.15], yaw: 1.2, shape: box, size: [0.14, 0.012, 0.012], mass: 0.01, expect: too flat}
+  - {name: glass_jar, cluster: bench_bottles, surface: bench, at: [0.98, 7.40], shape: cylinder, size: [0.065, 0.08], mass: 0.20, expect: pick}
+  - {name: steel_water_bottle, cluster: bench_bottles, surface: bench, at: [0.80, 7.42], shape: cylinder, size: [0.07, 0.25], mass: 0.75, expect: too heavy}
+  - {name: copper_bottle, cluster: bench_bottles, surface: bench, at: [0.80, 7.60], shape: cylinder, size: [0.08, 0.27], mass: 1.0, expect: too heavy}
+  - {name: small_tin, cluster: bench_bottles, surface: bench, at: [0.96, 7.56], shape: cylinder, size: [0.05, 0.06], mass: 0.05, expect: pick}
+
+  # Bed (mattress top 0.62 m).
+  - {name: phone, surface: bed, at: [2.60, 9.00], yaw: 1.5708, shape: box, size: [0.16, 0.075, 0.009], mass: 0.20, expect: too flat}
+  - {name: hand_towel, surface: bed, at: [2.62, 8.40], shape: box, size: [0.30, 0.20, 0.03], mass: 0.10, hint: edge, expect: pick}
+
+  # TV bench (wall-hung, top 0.85 m). Its front half; the back half is past the arm's
+  # reach. From the south (photo 6): a carry bag and a snack packet, the set-top box with
+  # a remote lying on it and the rest beside it, and the pooja corner by the glass cabinet.
+  - {name: plastic_bag, cluster: tv_bench_middle, surface: tv_unit_front, at: [4.34, 8.00], yaw: 0.2, shape: box, size: [0.22, 0.15, 0.08], mass: 0.30, hint: handle, handle_height: 0.03, expect: too heavy}
+  - {name: parle_g_packet, cluster: tv_bench_middle, surface: tv_unit_front, at: [4.30, 8.22], yaw: 1.5708, shape: box, size: [0.12, 0.05, 0.025], mass: 0.07, expect: pick}
+  - {name: sling_bag, cluster: tv_bench_middle, surface: tv_unit_front, at: [4.33, 8.42], yaw: 1.5708, shape: box, size: [0.20, 0.08, 0.14], mass: 0.40, hint: handle, handle_height: 0.02, expect: too heavy}
+  - {name: set_top_box, cluster: tv_bench_remotes, surface: tv_unit_front, at: [4.34, 9.30], yaw: 1.5708, shape: box, size: [0.22, 0.15, 0.04], mass: 0.50, expect: blocked}
+  - {name: tv_remote, cluster: tv_bench_remotes, surface: set_top_box, at: [4.33, 9.30], shape: box, size: [0.18, 0.045, 0.022], mass: 0.12, expect: pick}
+  - {name: ac_remote, cluster: tv_bench_remotes, surface: tv_unit_front, at: [4.31, 9.475], yaw: 0.1, shape: box, size: [0.15, 0.05, 0.025], mass: 0.10, expect: pick}
+  - {name: house_keys, cluster: tv_bench_remotes, surface: tv_unit_front, at: [4.30, 9.10], yaw: 0.5, shape: box, size: [0.09, 0.04, 0.02], mass: 0.07, expect: pick}
+  - {name: flower_vase, cluster: tv_bench_pooja, surface: tv_unit_front, at: [4.36, 9.95], shape: cylinder, size: [0.10, 0.15], mass: 0.40, expect: narrowest side}
+  - {name: brass_diya, cluster: tv_bench_pooja, surface: tv_unit_front, at: [4.29, 10.07], shape: cylinder, size: [0.08, 0.04], mass: 0.12, expect: pick}
+  - {name: ganesh_idol, cluster: tv_bench_pooja, surface: tv_unit_front, at: [4.38, 10.10], shape: cylinder, size: [0.07, 0.10], mass: 0.30, expect: too heavy}
+  - {name: agarbatti_stand, cluster: tv_bench_pooja, surface: tv_unit_front, at: [4.30, 10.20], yaw: 1.5708, shape: box, size: [0.12, 0.03, 0.02], mass: 0.03, expect: pick}
+  - {name: matchbox, cluster: tv_bench_pooja, surface: tv_unit_front, at: [4.26, 9.92], shape: box, size: [0.05, 0.035, 0.015], mass: 0.01, expect: pick}
+
+  # Top of the fridge (1.17 m).
+  - {name: steel_dabba, surface: fridge, at: [5.45, 4.00], shape: cylinder, size: [0.12, 0.09], mass: 0.25, expect: narrowest side}
+  - {name: masala_tin, surface: fridge, at: [5.28, 4.03], shape: cylinder, size: [0.055, 0.07], mass: 0.10, expect: pick}
+
+  # Bathroom vanity (0.77 m): toiletries crowded east of the basin (photo 13).
+  - {name: toothpaste, cluster: vanity_toiletries, surface: vanity, at: [3.45, 1.02], yaw: 1.5708, shape: box, size: [0.18, 0.04, 0.04], mass: 0.15, expect: blocked}
+  - {name: toothbrush_holder, cluster: vanity_toiletries, surface: vanity, at: [3.385, 0.98], shape: cylinder, size: [0.07, 0.11], mass: 0.12, expect: pick}
+  - {name: face_wash, cluster: vanity_toiletries, surface: vanity, at: [3.56, 1.10], shape: box, size: [0.05, 0.04, 0.16], mass: 0.12, expect: pick}
+  - {name: soap_dispenser, cluster: vanity_toiletries, surface: vanity, at: [3.58, 0.93], shape: cylinder, size: [0.075, 0.18], mass: 0.35, expect: out of reach}
+  - {name: comb, cluster: vanity_toiletries, surface: vanity, at: [3.36, 1.16], shape: box, size: [0.18, 0.035, 0.012], mass: 0.02, expect: too flat}
+  - {name: soap_in_dish, surface: vanity, at: [2.35, 1.00], shape: box, size: [0.11, 0.08, 0.03], mass: 0.15, hint: rim, expect: pick}
+
+  # Floor by the bedside table, in the same cluster as the table: two shoe boxes stacked
+  # with folded trousers on top, a sock where the base parks for the table, and a
+  # backpack against the tall cabinet (photo 0). Chappals by the bed's corner.
+  - {name: shoe_box_bottom, cluster: bedside, surface: floor, at: [2.05, 10.55], yaw: 0.1, shape: box, size: [0.33, 0.21, 0.12], mass: 0.8, expect: blocked}
+  - {name: shoe_box_top, cluster: bedside, surface: shoe_box_bottom, at: [2.05, 10.55], yaw: 0.05, shape: box, size: [0.33, 0.21, 0.12], mass: 0.8, expect: blocked}
+  - {name: folded_trousers, cluster: bedside, surface: shoe_box_top, at: [2.04, 10.57], shape: box, size: [0.30, 0.18, 0.04], mass: 0.20, hint: edge, expect: pick}
+  - {name: sock, cluster: bedside, surface: floor, at: [1.55, 10.12], yaw: 0.3, shape: box, size: [0.15, 0.08, 0.02], mass: 0.03, hint: edge, expect: pick}
+  - {name: backpack, cluster: bedside, surface: floor, at: [1.28, 10.82], shape: box, size: [0.18, 0.30, 0.45], mass: 1.5, hint: handle, handle_height: 0.03, expect: too heavy}
+  - {name: chappal_left, surface: floor, at: [2.55, 10.25], shape: box, size: [0.25, 0.09, 0.03], mass: 0.15, hint: handle, handle_height: 0.0, expect: pick}
+  - {name: chappal_right, surface: floor, at: [2.60, 10.40], yaw: 0.2, shape: box, size: [0.25, 0.09, 0.03], mass: 0.15, hint: handle, handle_height: 0.0, expect: pick}
+
+  # Fridge alcove and the bedroom floor.
+  - {name: plastic_bucket, surface: floor, at: [4.95, 3.70], shape: cylinder, size: [0.30, 0.30], mass: 0.6, hint: handle, handle_height: 0.08, expect: too heavy}
+  - {name: plastic_mug, surface: floor, at: [4.95, 4.15], shape: cylinder, size: [0.10, 0.11], mass: 0.08, hint: rim, expect: pick}
+  - {name: dirty_shirt, surface: floor, at: [2.30, 6.90], shape: box, size: [0.35, 0.30, 0.05], mass: 0.20, hint: edge, expect: pick}
+
+fixtures:
+  - name: bedroom_door      # lever handle, hinged at the TV-unit side's far end (GUESS)
+    kind: hinged
+    hinge: [4.72, 6.59]
+    free_edge: [4.72, 7.43]
+    opens_to: [-1.0, 0.0]
+    side: pull
+    handle_height: 1.00
+    handle_inset: 0.07
+    open_deg: 90
+    expect: open
+
+  - name: fridge_door       # single door, bar handle on the west edge, hinge east (photo)
+    kind: hinged
+    hinge: [5.755, 4.17]
+    free_edge: [5.185, 4.17]
+    opens_to: [0.0, 1.0]
+    side: pull
+    handle_height: 0.85
+    handle_inset: 0.04
+    open_deg: 100
+    ignore: [fridge]
+    expect: open
+
+  - name: wardrobe_door_3   # third of six doors from the west, bar handles meet at the middle
+    kind: hinged
+    hinge: [5.034, 1.46]
+    free_edge: [5.551, 1.46]
+    opens_to: [0.0, 1.0]
+    side: pull
+    handle_height: 1.05
+    handle_inset: 0.05
+    open_deg: 95
+    ignore: [wardrobes]
+    expect: open
+
+  - name: wardrobe_door_4
+    kind: hinged
+    hinge: [6.068, 1.46]
+    free_edge: [5.551, 1.46]
+    opens_to: [0.0, 1.0]
+    side: pull
+    handle_height: 1.05
+    handle_inset: 0.05
+    open_deg: 95
+    ignore: [wardrobes]
+    expect: open
+
+  - name: tall_cabinet_door # bedroom, bar handle; leaf kept clear of the bedside table (GUESS)
+    kind: hinged
+    hinge: [1.10, 10.90]
+    free_edge: [1.10, 10.40]
+    opens_to: [1.0, 0.0]
+    side: pull
+    handle_height: 0.95
+    handle_inset: 0.04
+    open_deg: 95
+    ignore: [tall_cabinet]
+    expect: open
+
+  - name: bathroom_door     # opens into the bathroom, pushed from the passage (GUESS)
+    kind: hinged
+    hinge: [3.74, 2.21]
+    free_edge: [3.74, 1.47]
+    opens_to: [-1.0, 0.0]
+    side: push
+    handle_height: 1.00
+    handle_inset: 0.08
+    open_deg: 90
+    expect: open
+
+  - name: glass_door_dressing  # frosted glass, long bar handle; stands open (photo)
+    kind: hinged
+    hinge: [4.72, 3.40]
+    free_edge: [4.08, 3.40]
+    opens_to: [0.0, 1.0]
+    side: pull
+    handle_height: 1.00
+    handle_inset: 0.06
+    open_deg: 90
+    expect: 85
+
+  - name: bedside_drawer    # cut-out pull in the drawer front (photo)
+    kind: drawer
+    front: [1.18, 10.11]
+    out: [1.0, 0.0]
+    width: 0.44
+    handle_height: 0.40
+    travel: 0.30
+    ignore: [bedside_table]
+    expect: open
+
+  - name: tv_unit_drawer
+    kind: drawer
+    front: [4.215, 9.60]
+    out: [-1.0, 0.0]
+    width: 0.60
+    handle_height: 0.40
+    travel: 0.35
+    ignore: [tv_unit_front, tv_unit_back]
+    expect: open
+
+  - name: alcove_sliding_door  # east panel of the wide opening north of the fridge alcove
+    kind: sliding
+    handle: [7.12, 5.38]
+    slide: [-1.0, 0.0]
+    travel: 1.00
+    robot_side: [0.0, -1.0]
+    handle_height: 1.00
+    expect: open
