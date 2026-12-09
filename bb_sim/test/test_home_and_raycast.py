@@ -134,3 +134,15 @@ def test_map_export_marks_walls_legs_and_keepout(tmp_path):
     assert meta['origin'][:2] == [origin_x, origin_y]
     header = (tmp_path / 'map.pgm').read_bytes()[:20].split(b'\n')
     assert header[0] == b'P5' and header[1] == f'{width} {height}'.encode()
+
+
+def test_map_export_draws_in_furniture_above_the_lidar_up_to_the_robot_height():
+    origin_x, origin_y, _, _ = map_export.grid_frame(COURSE)
+    grid = map_export.overhangs(COURSE, LIDAR_HEIGHT, 1.22)
+
+    def cell(x, y):
+        return grid[int((y - origin_y) / 0.05), int((x - origin_x) / 0.05)]
+    assert cell(4.0, 5.0) and cell(7.4, 3.0)  # the table top and the open drawer
+    assert not cell(4.0, 4.4) and not cell(4.0, 0.0)  # beside the table; walls are the lidar's
+    assert not map_export.overhangs(COURSE, LIDAR_HEIGHT, 0.5)[
+        int((5.0 - origin_y) / 0.05), int((4.0 - origin_x) / 0.05)]

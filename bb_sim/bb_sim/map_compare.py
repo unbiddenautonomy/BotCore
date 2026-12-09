@@ -9,7 +9,8 @@ import math
 import struct
 import zlib
 
-from bb_sim import map_export
+from bb_sim import map_export, raycast
+from bb_sim.home import box_corners
 import numpy as np
 
 MATCH = 0.10  # m: a wall cell counts as found when the other map has one this close
@@ -108,3 +109,94 @@ def write_png(path, image):
         stream.write(chunk(b'IHDR', struct.pack('>IIBBBBB', cols, rows, 8, 2, 0, 0, 0)))
         stream.write(chunk(b'IDAT', zlib.compress(raw, 9)))
         stream.write(chunk(b'IEND', b''))
+
+
+def visible_cells(home, lidar_height, poses, lidar_x, fov, points=360, every=0.2):
+    """
+    Return the true wall cells (as truth_cells) that the lidar hit from a path.
+
+    poses: (x, y, yaw) of base_link along the path. Like slam_toolbox, it takes a scan
+    every `every` metres of travel only.
+    """
+    segments = home.segments_at(lidar_height)
+    step = 2.0 * math.pi / points
+    angles = -fov / 2.0 + np.arange(int(round(fov / step)) + 1) * step
+    truth = truth_cells(home, lidar_height)
+    seen = np.zeros(len(truth), dtype=bool)
+    last = None
+    for x, y, yaw in poses:
+        if last is not None and math.dist(last, (x, y)) < every:
+            continue
+        last = (x, y)
+        origin = (x + lidar_x * math.cos(yaw), y + lidar_x * math.sin(yaw))
+        ranges = raycast.cast(origin, angles + yaw, segments, 12.0)
+        hit = np.isfinite(ranges)
+        hits = np.stack([origin[0] + ranges[hit] * np.cos(angles[hit] + yaw),
+                         origin[1] + ranges[hit] * np.sin(angles[hit] + yaw)], axis=1)
+        if len(hits):
+            seen |= nearest(truth, hits) <= map_export.RESOLUTION
+    return truth[seen]
+
+
+def by_area(areas, slam_points, true_points, match=MATCH):
+    """Return {area: compare()} for the cells inside each area's polygon."""
+    out = {}
+    for name, polygon in areas.items():
+        def inside(cells):
+            if len(cells) == 0:
+                return cells
+            return cells[map_export.inside_polygon(cells[:, 0], cells[:, 1], polygon)]
+        out[name] = compare(inside(slam_points), inside(true_points), match)
+    return out
+
+
+def to_frame(frame, pose):
+    """Return a pose (x, y, yaw) given in the map, in the frame of another pose."""
+    fx, fy, fyaw = frame
+    dx, dy = pose[0] - fx, pose[1] - fy
+    c, s = math.cos(fyaw), math.sin(fyaw)
+    return (c * dx + s * dy, -s * dx + c * dy, math.remainder(pose[2] - fyaw, 2.0 * math.pi))
+
+
+def draw_points(image, home, points, colour, resolution=map_export.RESOLUTION):
+    """Colour the cells of home-frame points on an image made by overlay()."""
+    origin_x, origin_y, width, rows = map_export.grid_frame(home, resolution)
+    scale = image.shape[0] // rows
+    cols = ((points[:, 0] - origin_x) / resolution).astype(int)
+    rws = ((points[:, 1] - origin_y) / resolution).astype(int)
+    keep = (cols >= 0) & (cols < width) & (rws >= 0) & (rws < rows)
+    for r, c in zip(rows - 1 - rws[keep], cols[keep]):
+        image[r * scale:(r + 1) * scale, c * scale:(c + 1) * scale] = colour
+    return image
+
+
+def add_overhangs(grid, resolution, origin, start_pose, home, low, high):
+    """
+    Return a copy of a SLAM grid with the overhangs drawn in as occupied.
+
+    An overhang is a shape whose underside is above the lidar (low) but within the robot's
+    height (high), such as a bed or a wall-hung TV bench: the lidar sees under it, so the
+    SLAM map leaves it out, but the base must keep clear of it. On the robot they are
+    marked once on the saved map; here they come from the home.
+    """
+    out = grid.copy()
+    rows, cols = np.indices(grid.shape)
+    x = origin[0] + (cols + 0.5) * resolution
+    y = origin[1] + (rows + 0.5) * resolution
+    for box in home.boxes:
+        bottom = float(box['z'][0])
+        if not low < bottom <= high:
+            continue
+        corners = [to_frame(start_pose, (cx, cy, 0.0))[:2] for cx, cy in box_corners(box)]
+        out[inside_box(x, y, corners)] = 100
+    return out
+
+
+def inside_box(x, y, corners):
+    """Return true where points lie inside a convex outline (corners in either winding)."""
+    signs = []
+    for i in range(len(corners)):
+        (ax, ay), (bx, by) = corners[i], corners[(i + 1) % len(corners)]
+        signs.append((bx - ax) * (y - ay) - (by - ay) * (x - ax) >= 0)
+    signs = np.array(signs)
+    return signs.all(axis=0) | (~signs).all(axis=0)

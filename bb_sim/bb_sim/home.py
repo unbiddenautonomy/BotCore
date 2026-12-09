@@ -1,8 +1,34 @@
 """Load a home description and turn it into wall segments at a given height."""
 import math
+import os
 
 import numpy as np
 import yaml
+
+
+def read_home(path):
+    """
+    Read a home file, following `extends:`.
+
+    A home that extends another (a path relative to its own file) adds its boxes and
+    keep-out zones to the base's, adds or replaces places, and replaces any other key.
+    That keeps a variant, such as the same room with clutter on the floor, to its changes.
+    """
+    with open(path) as stream:
+        data = yaml.safe_load(stream) or {}
+    if 'extends' not in data:
+        return data
+    merged = read_home(os.path.join(os.path.dirname(os.path.abspath(path)), data['extends']))
+    for key, value in data.items():
+        if key == 'extends':
+            continue
+        if key in ('boxes', 'keepout'):
+            merged[key] = list(merged.get(key, [])) + list(value)
+        elif key == 'places':
+            merged[key] = {**merged.get(key, {}), **value}
+        else:
+            merged[key] = value
+    return merged
 
 
 class Home:
@@ -28,8 +54,7 @@ class Home:
 
     @classmethod
     def load(cls, path):
-        with open(path) as stream:
-            return cls(yaml.safe_load(stream))
+        return cls(read_home(path))
 
     def segments_at(self, height):
         """Return an (N, 4) array of x1, y1, x2, y2 for everything present at a height."""

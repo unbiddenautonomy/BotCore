@@ -37,6 +37,27 @@ def compose(base, offset_x, offset_y=0.0):
             y + offset_x * math.sin(yaw) + offset_y * math.cos(yaw))
 
 
+def true_motion(truth, before, after, scale_error, turn_error, slip):
+    """
+    Return the true pose after an odometry step from before to after (x, y, yaw in odom).
+
+    The wheels over-read distance by scale_error and turn by turn_error, and slip adds
+    (forward, sideways, yaw) noise per square-root metre of travel.
+    """
+    dx, dy = after[0] - before[0], after[1] - before[1]
+    cos_b, sin_b = math.cos(before[2]), math.sin(before[2])
+    forward, side = cos_b * dx + sin_b * dy, -sin_b * dx + cos_b * dy
+    turn = math.remainder(after[2] - before[2], 2.0 * math.pi)
+    travel = math.sqrt(math.hypot(dx, dy) + 0.2 * abs(turn))
+    forward = forward / (1.0 + scale_error) + slip[0] * travel
+    side = side + slip[1] * travel
+    turn = turn / (1.0 + turn_error) + slip[2] * travel
+    mid = truth[2] + turn / 2.0
+    return (truth[0] + forward * math.cos(mid) - side * math.sin(mid),
+            truth[1] + forward * math.sin(mid) + side * math.cos(mid),
+            truth[2] + turn)
+
+
 class HomeSim(Node):
 
     def __init__(self):
@@ -50,7 +71,18 @@ class HomeSim(Node):
         # Real lidars are good to a centimetre or so. Noise-free ranges put every hit on a
         # wall in one row of cells, which slam_toolbox drops on the map's +x and +y edges.
         self._range_noise = float(self.declare_parameter('range_noise', 0.0).value)
-        self._rng = np.random.default_rng()
+        seed = int(self.declare_parameter('seed', 0).value)
+        self._rng = np.random.default_rng(seed or None)
+        # Wheel odometry error, off by default: the share by which the wheels over-read
+        # distance and turn (the base's real motion is that much shorter or longer than its
+        # odometry says), and random slip, as standard deviations per square-root metre of
+        # travel. The true pose drifts away from the odometry, as on a real base.
+        self._odom_scale = float(self.declare_parameter('odom_scale_error', 0.0).value)
+        self._odom_turn = float(self.declare_parameter('odom_turn_error', 0.0).value)
+        self._odom_slip = float(self.declare_parameter('odom_slip', 0.0).value)
+        self._odom_slip_yaw = float(self.declare_parameter('odom_slip_yaw', 0.0).value)
+        self._odom_error = any((self._odom_scale, self._odom_turn, self._odom_slip,
+                                self._odom_slip_yaw))
 
         geometry = robot['geometry']
         self._lidar_x = geometry['lidar_x']
@@ -104,7 +136,22 @@ class HomeSim(Node):
     def _on_odom(self, msg):
         q = msg.pose.pose.orientation
         yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
-        self._odom_pose = (msg.pose.pose.position.x, msg.pose.pose.position.y, yaw)
+        before, self._odom_pose = self._odom_pose, (
+            msg.pose.pose.position.x, msg.pose.pose.position.y, yaw)
+        if self._odom_error:
+            self._drift(before, self._odom_pose)
+
+    def _drift(self, before, after):
+        """Move the odom frame in the map so that the true motion differs from odometry's."""
+        slip = (self._rng.normal(0.0, self._odom_slip), self._rng.normal(0.0, self._odom_slip),
+                self._rng.normal(0.0, self._odom_slip_yaw))
+        true_x, true_y, true_yaw = true_motion(
+            self._map_pose_from(before), before, after, self._odom_scale, self._odom_turn, slip)
+        origin_yaw = true_yaw - after[2]
+        self._origin = (
+            true_x - (after[0] * math.cos(origin_yaw) - after[1] * math.sin(origin_yaw)),
+            true_y - (after[0] * math.sin(origin_yaw) + after[1] * math.cos(origin_yaw)),
+            origin_yaw)
 
     def _on_teleport(self, msg):
         """Move the odom frame in the map so that the robot stands at the pose sent."""
@@ -120,8 +167,11 @@ class HomeSim(Node):
         self._tick()
 
     def _map_pose(self):
-        x, y = compose(self._origin, self._odom_pose[0], self._odom_pose[1])
-        return (x, y, self._origin[2] + self._odom_pose[2])
+        return self._map_pose_from(self._odom_pose)
+
+    def _map_pose_from(self, odom_pose):
+        x, y = compose(self._origin, odom_pose[0], odom_pose[1])
+        return (x, y, self._origin[2] + odom_pose[2])
 
     def _tick(self):
         pose = self._map_pose()

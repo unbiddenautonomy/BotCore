@@ -94,20 +94,47 @@ keepout:
   - name: glass_shower
     polygon: [[2.53, 2.38], [3.66, 2.38], [3.66, 3.86], [2.53, 3.86]]
 
+# Areas for scoring the SLAM map: each must show enough of the walls the lidar could see.
+areas:
+  bedroom: [[0.45, 3.80], [4.85, 3.80], [4.85, 11.30], [0.45, 11.30]]
+  alcove: [[3.65, 3.30], [7.45, 3.30], [7.45, 5.55], [3.65, 5.55]]
+  dressing: [[3.75, 0.45], [7.30, 0.45], [7.30, 3.30], [3.75, 3.30]]
+  bathroom: [[0.45, 0.45], [3.75, 0.45], [3.75, 3.95], [0.45, 3.95]]
+
+# Pass marks for room_tour (bb_sim/bb_sim/room_tour.py).
+tour_checks:
+  min_precision: 0.85        # share of SLAM wall cells within 10 cm of a true wall
+  max_pose_error: 0.15       # m, SLAM's pose against the true pose, anywhere on the path
+  max_miss: 0.25             # m, where GoToPlace ends against the place, in truth
+  min_area_coverage:         # share of the walls seen from the path that SLAM drew
+    bedroom: 0.8
+    alcove: 0.8
+    dressing: 0.6
+
 places:                          # name: [x, y, yaw]
   start: [3.0, 5.6, 1.5708]
+  # The bed's north side is a pocket 1.24 m deep between the bed and the wall. Turning on
+  # the spot with the collision monitor's 6 cm margin takes 0.91 m, so a robot that stops
+  # 9 cm off its place there cannot turn to leave. bed_south has room all round.
   bed_side: [2.0, 10.42, -1.5708]
-  tv: [3.5, 8.9, 0.0]
-  fridge: [5.47, 4.75, -1.5708]
+  bed_south: [2.3, 7.2, 1.5708]
+  tv: [3.4, 8.9, 0.0]
+  fridge: [5.47, 4.85, -1.5708]
   dressing: [5.8, 2.0, -1.5708]
   bathroom_door: [4.40, 1.95, 3.14159]
+
+# GoToPlace visits these in order in room_tour's localisation test.
+visits: [bed_south, tv, fridge, start]
 
 # Waypoints for the room_tour test, in order, from start_pose and back to it. The robot turns
 # on the spot at each one, so each has room to turn, and each leg is a straight line with
 # the footprint clear of every shape (bb_sim/test checks both). A waypoint marked back is
-# one the robot backs to. The passage south of the glass door is too narrow to turn in
-# with the collision monitor's margin, so the robot drives down it, looks along the
-# dressing area and into the bathroom, and backs out.
+# one the robot backs to, as out of a dead end too narrow to turn in.
+#
+# The tour looks into the dressing area through its glass door and does not drive in: the
+# doorway, with the fluted partition beside it, leaves the 48 cm base 9.5 cm a side, only
+# 3.5 cm past the collision monitor's 6 cm margin, and the robot stuck in it on one lap
+# in four.
 tour:
   - [3.5, 7.0]
   - [3.5, 9.6]
@@ -119,7 +146,6 @@ tour:
   - [2.9, 4.9]
   - [4.2, 4.75]
   - [6.7, 4.75]
-  - [4.37, 4.75]
-  - [4.37, 2.05]
-  - [4.37, 4.2, back]
+  - [4.385, 4.75]
+  - [4.385, 4.2]
   - [3.0, 5.6]

@@ -35,19 +35,8 @@ def nav2_params(robot, map_yaml, mask_yaml, bt_xml, template):
     """Return the path of a Nav2 parameter file filled in for this body and map."""
     with open(template) as stream:
         params = yaml.safe_load(stream)
-    rangers = robot['rangers']
-    topics = []
-    if robot['capabilities']['has_upper_rangers']:
-        topics = [f'/sense/rangers/r{row}c{col}'
-                  for row in range(rangers['rows']) for col in range(rangers['columns'])]
     for name in ('local_costmap', 'global_costmap'):
-        costmap = params[name][name]['ros__parameters']
-        costmap['footprint'] = footprint(robot['geometry'])
-        if topics:
-            costmap['range_layer']['topics'] = list(topics)
-        else:
-            costmap['plugins'].remove('range_layer')
-            del costmap['range_layer']
+        params[name][name]['ros__parameters']['footprint'] = footprint(robot['geometry'])
     params['map_server']['ros__parameters']['yaml_filename'] = map_yaml
     params['filter_mask_server']['ros__parameters']['yaml_filename'] = mask_yaml
     params['bt_navigator']['ros__parameters']['default_nav_to_pose_bt_xml'] = bt_xml
